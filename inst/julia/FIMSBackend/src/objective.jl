@@ -45,10 +45,18 @@ function (selectivity::AgeSpecificSelectivity)(age::Real, year::Integer = 1)
 end
 
 normalize_keys(x) = x
-normalize_keys(x::NamedTuple) = Dict(Symbol(key) => normalize_keys(value) for (key, value) in pairs(x))
+normalize_keys(x::NamedTuple) = Dict(Symbol(key) => normalize_keys(Symbol(key), value) for (key, value) in pairs(x))
 normalize_key(key::Symbol) = key
 normalize_key(key) = Symbol(key)
-normalize_keys(x::AbstractDict) = Dict(normalize_key(key) => normalize_keys(value) for (key, value) in pairs(x))
+normalize_keys(x::AbstractDict) = Dict(normalize_key(key) => normalize_keys(normalize_key(key), value) for (key, value) in pairs(x))
+normalize_keys(key::Symbol, value) = normalize_keys(value)
+# JuliaCall unboxes singleton R vectors, including per-fleet metadata.
+normalize_keys(key::Symbol, value::Union{AbstractString, Number}) =
+  key in (
+    :fleets, :fleet_names, :selectivity_types, :n_lengths_by_fleet,
+    :selectivity_parameter_lengths, :selectivity_parameter_offsets,
+    :fleet_has_catch, :fleet_has_index, :fleet_has_age_comp, :fleet_has_length_comp,
+  ) ? [value] : value
 
 _prepare_model_input(value) = value
 function _prepare_model_input(value::Union{AbstractDict, NamedTuple})
@@ -938,6 +946,8 @@ function _evaluate_model_parameters(params, data_dict, model_config, ::Val{compu
     :log_r,
     zeros(parameter_type, max(data_dict[:n_years] - 1, 0))
   )
+  recruit_devs = recruit_devs isa Number ? [recruit_devs] : recruit_devs
+  log_recruitment = log_recruitment isa Number ? [log_recruitment] : log_recruitment
   recruitment_mode = string(get(model_config, :recruitment_process_mode, "log_devs"))
   phi_0 = haskey(data_dict, :phi_0) ? data_dict[:phi_0] :
     spawning_biomass_per_recruit(population)
@@ -1088,11 +1098,11 @@ function _evaluate_model_parameters(params, data_dict, model_config, ::Val{compu
         log(recruitment(population.spawning_biomass[year], phi_0)) for
         year in 1:(data_dict[:n_years] - 1)
       ]
-      process_nll_value += process_nll(params.log_r, expected_log_recruitment, recruit_sd)
+      process_nll_value += process_nll(log_recruitment, expected_log_recruitment, recruit_sd)
     else
       process_nll_value += process_nll(
-        params.log_devs,
-        zeros(parameter_type, length(params.log_devs)),
+        recruit_devs,
+        zeros(parameter_type, length(recruit_devs)),
         recruit_sd,
       )
     end
@@ -1306,9 +1316,9 @@ function _evaluate_model_parameters(params, data_dict, model_config, ::Val{compu
 end
 
 function evaluate_nll(parameters_vector, data_dict, model_config)
-  _evaluate_model(parameters_vector, normalize_keys(data_dict), model_config, Val(false))
+  _evaluate_model(parameters_vector, normalize_keys(data_dict), normalize_keys(model_config), Val(false))
 end
 
 function evaluate_model(parameters_vector, data_dict, model_config)
-  _evaluate_model(parameters_vector, normalize_keys(data_dict), model_config, Val(true))
+  _evaluate_model(parameters_vector, normalize_keys(data_dict), normalize_keys(model_config), Val(true))
 end

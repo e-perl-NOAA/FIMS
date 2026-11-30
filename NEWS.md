@@ -1,5 +1,9 @@
 # FIMS (development version)
 
+* Single-fleet Julia models preserve per-fleet names, selectivity settings,
+  flags and length-bin counts when JuliaCall unboxes one-element R vectors.
+  Two-year models also retain the vector likelihood semantics of a single
+  recruitment-process value.
 * Mixed fleet selectivity now retains scalar logistic and double-logistic
   parameter estimates, serialized parameter IDs and standard errors when other
   fleets use different selectivity models.

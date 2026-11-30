@@ -1459,6 +1459,47 @@ end
     :recruitment_process_mode => "log_devs",
   )
   with_process = evaluate_model(parameters, data, config)["nll"]
+  @testset "single-fleet character metadata from the R bridge" begin
+    scalar_data = merge(data, Dict(:fleets => "fish"))
+    scalar_config = merge(config, Dict(:selectivity_types => "Logistic"))
+    scalar_result = evaluate_model(parameters, scalar_data, scalar_config)
+    vector_result = evaluate_model(parameters, data, config)
+    @test scalar_result["nll"] ≈ vector_result["nll"]
+    @test scalar_result["report"]["nll_component_fleets"] ==
+          vector_result["report"]["nll_component_fleets"]
+    scalar_joint = FIMSBackend._prepared_joint_objective(parameters, scalar_data, scalar_config)
+    @test scalar_joint(collect(parameters)) ≈ with_process
+    named_tuple_joint = FIMSBackend._prepared_joint_objective(
+      parameters, (; scalar_data...), (; scalar_config...),
+    )
+    @test named_tuple_joint(collect(parameters)) ≈ with_process
+    growth_parameters = ComponentArray(merge(NamedTuple(parameters), (
+      growth_log_mean_length_young = log(10.0),
+      growth_log_mean_length_old = log(20.0),
+      growth_log_coefficient = log(0.2),
+      growth_reference_age_young = 1.0,
+      growth_reference_age_old = 2.0,
+      growth_log_length_weight_a = log(2.5e-11),
+      growth_log_length_weight_b = log(3.0),
+      growth_log_length_sd_at_young = log(1.0),
+      growth_log_length_sd_at_old = log(2.0),
+    )))
+    scalar_growth_data = merge(scalar_data, Dict(
+      :n_lengths => 2, :lengths => [10.0, 20.0],
+      :lengths_by_fleet => reshape([10.0, 20.0], 2, 1),
+      :n_lengths_by_fleet => 2, :fleet_has_catch => true, :fleet_has_index => false,
+    ))
+    scalar_growth_config = merge(scalar_config, Dict(:growth_model_type => "VonBertalanffySchnute"))
+    scalar_growth = evaluate_model(growth_parameters, scalar_growth_data, scalar_growth_config)
+    vector_growth = evaluate_model(growth_parameters,
+      merge(scalar_growth_data, Dict(:fleets => ["fish"], :n_lengths_by_fleet => [2])),
+      merge(scalar_growth_config, Dict(:selectivity_types => ["Logistic"])),
+    )
+    @test scalar_growth["nll"] ≈ vector_growth["nll"]
+    @test scalar_growth["report"]["age_to_length_conversion_derived"] ≈
+          vector_growth["report"]["age_to_length_conversion_derived"]
+    @test scalar_growth["report"]["age_to_length_conversion_derived_used"] == [true]
+  end
   without_process = evaluate_model(
     parameters,
     data,
@@ -1493,4 +1534,34 @@ end
     FIMSBackend.normal_nll([0.0, 0.0], [0.0, 0.0], 0.5);
     atol = 1e-10,
   )
+
+  @testset "one recruitment value from the R bridge" begin
+    two_year_data = merge(data, Dict(
+      :n_years => 2,
+      :weights_at_age => data[:weights_at_age][1:2, :],
+      :maturity_at_age => data[:maturity_at_age][1:2, :],
+    ))
+    scalar_process_parameters = merge(scalar_sd_parameters, Dict(
+      "log_devs" => 0.1, "log_r" => log(1000.0),
+      "log_M" => parameters.log_M[1:2, :],
+      "log_Fmort" => parameters.log_Fmort[1:2, :],
+    ))
+    vector_process_parameters = merge(scalar_process_parameters, Dict(
+      "log_devs" => [0.1], "log_r" => [log(1000.0)],
+    ))
+    for mode in ("log_devs", "log_r"), family in ("dnorm", "dlnorm")
+      process_config = merge(singleton_sd_config, Dict(
+        :recruitment_process_mode => mode,
+        :recruitment_process_distribution => family,
+      ))
+      @test evaluate_nll(scalar_process_parameters, two_year_data, process_config) ≈
+            evaluate_nll(vector_process_parameters, two_year_data, process_config)
+      layout_values, layout = FIMSBackend._flatten_init_params(
+        scalar_process_parameters, process_config,
+      )
+      joint = FIMSBackend._prepared_joint_objective(layout, two_year_data, process_config)
+      @test joint(layout_values) ≈
+            evaluate_nll(vector_process_parameters, two_year_data, process_config)
+    end
+  end
 end
