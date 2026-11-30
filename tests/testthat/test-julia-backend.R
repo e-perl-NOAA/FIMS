@@ -3285,6 +3285,165 @@ test_that("real Julia sequential joint profile matches native reoptimization", {
   expect_s3_class(plot, "ggplot")
 })
 
+test_that("real Julia joint profile matches sequential output in two installed workers", {
+  skip_if(Sys.getenv("FIMS_RUN_JULIA_INTEGRATION") != "true",
+    "Set FIMS_RUN_JULIA_INTEGRATION=true to exercise the real Julia worker profile.")
+  candidate <- normalizePath(find.package("FIMS"), winslash = "/")
+  skip_if(!file.exists(file.path(candidate, "Meta", "package.rds")),
+    "Load the candidate from an isolated installed library, not pkgload.")
+  oracle <- readRDS(testthat::test_path("fixtures", "native-joint-profile-oracle.rds"))
+  package_files <- c("DESCRIPTION", file.path("R", "FIMS.rdb"),
+    file.path("R", "FIMS.rdx"), file.path("julia", "FIMSBackend", "src", "objective.jl"),
+    file.path("julia", "FIMSBackend", "src", "optimizer.jl"))
+  candidate_hashes <- unname(tools::md5sum(file.path(candidate, package_files)))
+  expect_false(anyNA(candidate_hashes))
+  provenance_directory <- tempfile("fims-joint-profile-workers-")
+  dir.create(provenance_directory)
+  withr::defer(unlink(provenance_directory, recursive = TRUE))
+  withr::defer(future::plan(future::sequential))
+  prepare_workers <- function(directory) {
+    dir.create(directory)
+    future::plan(future::multisession, workers = 2L)
+    cluster <- future::plan("backend")[["workers"]]
+    workers <- parallel::clusterCall(cluster, function(directory, package_files) {
+      namespace <- asNamespace("FIMS")
+      path <- normalizePath(find.package("FIMS"), winslash = "/")
+      hashes <- unname(tools::md5sum(file.path(path, package_files)))
+      utils::Rprof(file.path(directory, paste0("worker-", Sys.getpid(), ".Rprof")))
+      # Tracing records real calls/results; neither fitting nor the bridge is mocked.
+      tracer <- substitute({
+        saveRDS(list(kind = "start", pid = Sys.getpid(), value = new_value,
+          path = normalizePath(find.package("FIMS"), winslash = "/"),
+          hashes = unname(tools::md5sum(file.path(find.package("FIMS"), FILES))),
+          priors = priors), tempfile("start-", tmpdir = DIRECTORY, fileext = ".rds"))
+      }, list(DIRECTORY = directory, FILES = package_files))
+      exit <- substitute({
+        worker_fit <- returnValue()
+        if (inherits(worker_fit, "FIMSFit")) {
+          worker_result <- environment(FIMS::get_obj(worker_fit)[["fn"]])[["fit_result"]]
+          saveRDS(list(kind = "finish", pid = Sys.getpid(), value = new_value,
+            path = normalizePath(find.package("FIMS"), winslash = "/"),
+            hashes = unname(tools::md5sum(file.path(find.package("FIMS"), FILES))),
+            priors = attr(FIMS::get_input(worker_fit), "julia_priors"),
+            estimates = FIMS::get_estimates(worker_fit),
+            counts = FIMS::get_number_of_parameters(worker_fit),
+            covariance = as.matrix(worker_result[["covariance"]]),
+            marginal = FIMS::get_opt(worker_fit)[["objective"]],
+            joint = FIMS::get_report(worker_fit)[["jnll"]],
+            convergence = FIMS::get_opt(worker_fit)[["convergence"]],
+            max_gradient = FIMS::get_max_gradient(worker_fit),
+            pd_hessian = FIMS::get_sdreport(worker_fit)[["pdHess"]]),
+            tempfile("finish-", tmpdir = DIRECTORY, fileext = ".rds"))
+        }
+      }, list(DIRECTORY = directory, FILES = package_files))
+      trace("run_modified_pars_fims", tracer = tracer, exit = exit,
+        print = FALSE, where = namespace)
+      list(pid = Sys.getpid(), path = path, hashes = hashes)
+    }, directory = directory, package_files = package_files)
+    list(workers = workers, cluster = cluster)
+  }
+  check_workers <- function(workers) {
+    pids <- purrr::map_int(workers, "pid")
+    expect_equal(length(unique(pids)), 2L)
+    expect_false(Sys.getpid() %in% pids)
+    for (worker in workers) {
+      expect_identical(worker[["path"]], candidate)
+      expect_identical(worker[["hashes"]], candidate_hashes)
+    }
+    pids
+  }
+  read_records <- function(directory) {
+    purrr::map(list.files(directory, pattern = "\\.rds$", full.names = TRUE), readRDS)
+  }
+  fit <- initialize_fims(oracle[["parameters"]], FIMSFrame(oracle[["data"]]),
+    priors = oracle[["priors"]]) |>
+    fit_fims(control = list(iter.max = 400, eval.max = 1000))
+  fitted_value <- get_estimates(fit) |>
+    dplyr::filter(.data$module_name == "Recruitment", .data$label == "log_rzero") |>
+    dplyr::pull(.data$estimated)
+  values <- oracle[["profile"]][["values"]]
+  profile_at <- function(n_cores, priors = oracle[["priors"]]) {
+    run_fims_likelihood(fit, oracle[["parameters"]], oracle[["data"]],
+      module_name = "Recruitment", parameter_name = "log_rzero",
+      n_cores = n_cores, min = values[[1]] - fitted_value,
+      max = values[[3]] - fitted_value, length = 3, priors = priors)
+  }
+  expect_no_warning(sequential <- profile_at(1L))
+  connections_before <- showConnections(all = TRUE)
+  success_directory <- file.path(provenance_directory, "success")
+  successful_workers <- prepare_workers(success_directory)
+  success_pids <- check_workers(successful_workers[["workers"]])
+  expect_no_warning(parallel_profile <- profile_at(2L))
+  expect_equal(future::nbrOfWorkers(), 1L)
+  expect_equal(showConnections(all = TRUE), connections_before)
+  expect_equal(parallel_profile, sequential, tolerance = 1e-8)
+  expect_equal(parallel_profile[["vec"]], values, tolerance = 1e-12)
+  success_records <- read_records(success_directory)
+  starts <- purrr::keep(success_records, ~ .x[["kind"]] == "start")
+  finishes <- purrr::keep(success_records, ~ .x[["kind"]] == "finish")
+  expect_length(starts, 3L)
+  expect_length(finishes, 3L)
+  expect_setequal(purrr::map_int(finishes, "pid"), success_pids)
+  expect_equal(sort(purrr::map_dbl(finishes, "value")), values, tolerance = 1e-12)
+  keys <- c("module_name", "fleet", "label", "year_i", "age", "length")
+  for (record in success_records) {
+    expect_true(record[["pid"]] %in% success_pids)
+    expect_identical(record[["path"]], candidate)
+    expect_identical(record[["hashes"]], candidate_hashes)
+    expect_identical(record[["priors"]], oracle[["priors"]])
+  }
+  for (record in finishes) {
+    index <- which.min(abs(values - record[["value"]]))
+    reference <- oracle[["points"]][[index]]
+    expect_equal(record[["convergence"]], 0L)
+    expect_true(record[["pd_hessian"]])
+    expect_lt(record[["max_gradient"]], 1e-3)
+    expect_equal(record[["counts"]][["fixed_effects"]], 5L)
+    expect_equal(record[["counts"]][["random_effects"]], 4L)
+    expect_equal(record[["marginal"]], reference[["marginal"]], tolerance = 1e-6)
+    expect_equal(record[["joint"]], reference[["report"]][["jnll"]], tolerance = 1e-6)
+    parameters <- record[["estimates"]] |>
+      dplyr::filter(.data$estimation_type %in% c("fixed_effects", "random_effects"))
+    matched <- reference[["parameters_table"]] |>
+      dplyr::inner_join(parameters, by = keys,
+        suffix = c("_native", "_julia"), relationship = "one-to-one")
+    expect_equal(nrow(matched), 9L)
+    expect_equal(matched[["estimated_julia"]], matched[["estimated_native"]], tolerance = 1e-4)
+    expect_equal(unname(matched[["uncertainty_julia"]]), unname(matched[["uncertainty_native"]]),
+      tolerance = 1e-4)
+    ids <- matched[["parameter_id"]]
+    expect_equal(unname(record[["covariance"]][ids, ids]), reference[["covariance"]],
+      tolerance = 1e-4)
+    rows <- parallel_profile[["estimates"]] |>
+      dplyr::filter(abs(.data$value_log_rzero - record[["value"]]) < 1e-12) |>
+      dplyr::select(-dplyr::all_of("value_log_rzero"))
+    expect_equal(rows, record[["estimates"]], tolerance = 1e-8)
+  }
+  error_directory <- file.path(provenance_directory, "error")
+  failed_workers <- prepare_workers(error_directory)
+  error_pids <- check_workers(failed_workers[["workers"]])
+  expect_false(any(error_pids %in% success_pids))
+  invalid_priors <- oracle[["priors"]]
+  invalid_priors[["sd"]][[1]] <- 0
+  expect_error(profile_at(2L, priors = invalid_priors),
+    "must contain finite positive numeric values")
+  expect_equal(future::nbrOfWorkers(), 1L)
+  expect_equal(showConnections(all = TRUE), connections_before)
+  error_records <- read_records(error_directory)
+  expect_gte(length(error_records), 1L)
+  for (record in error_records) {
+    expect_identical(record[["kind"]], "start")
+    expect_true(record[["pid"]] %in% error_pids)
+    expect_identical(record[["path"]], candidate)
+    expect_identical(record[["hashes"]], candidate_hashes)
+    expect_identical(record[["priors"]], invalid_priors)
+  }
+  expect_no_warning(recovered <- profile_at(1L))
+  expect_equal(recovered, sequential, tolerance = 1e-8)
+  expect_equal(future::nbrOfWorkers(), 1L)
+  expect_equal(showConnections(all = TRUE), connections_before)
+})
+
 test_that("real Julia profiles and retrospective refits retain their priors", {
   skip_if(Sys.getenv("FIMS_RUN_JULIA_INTEGRATION") != "true",
     "Set FIMS_RUN_JULIA_INTEGRATION=true to exercise real Julia diagnostics.")

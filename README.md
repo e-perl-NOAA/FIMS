@@ -169,8 +169,10 @@ fixed and four random effects. At three held recruitment-level values, the
 public workflow re-estimates five nuisance fixed effects and all four random
 effects while retaining six normal/lognormal priors, including the prior on
 the held parameter. Independent native profiles supply the objective,
-estimate, covariance and derived-report uncertainty reference. This bounded
-sequential gate does not establish the corresponding two-worker workflow.
+estimate, covariance and derived-report uncertainty reference. The corresponding
+two-worker regression compares the complete public profile to sequential
+execution, records the installed package path and hashes in both workers during
+real refits, and checks cleanup, invalid-prior error propagation and recovery.
 The saved complete 49-fixed/29-random fit passes native comparisons of estimates,
 full covariance and 32 derived-report standard-error families; this saved-fit
 check is not a fresh full-fit benchmark. A subsequent
@@ -212,6 +214,11 @@ Install the current FIMS version before running them: `pkgload::load_all()` in
 the parent session does not update an older package installed for workers.
 They prepare dependencies before launching workers and retain the runtime
 selected with `setup_julia(julia = ...)`.
+On the tested Windows/R 4.6.2, future 1.70.0 stack, worker-error cancellation
+can emit a subsequent garbage-collection socket-finalization warning even
+though workers stop and the next profile succeeds. The
+[W2 evidence](tests/testthat/fixtures/native-backend-oracle.md#installed-two-worker-joint-profile-w2)
+retains a FIMS-free reproduction; the warning is not suppressed.
 
 If you encounter a :bug:, please file an [Issue](https://github.com/NOAA-FIMS/FIMS/issues) with a minimal reproducible example on GitHub.
 

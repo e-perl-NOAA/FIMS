@@ -880,3 +880,95 @@ a temporary session-only runner launched Rscript/Git directly with
 The R-only checks and disabled tests are not counted as real bridge evidence.
 No remote CI was monitored. This sequential gate does not close W2's
 two-worker case, final-candidate performance checks or the overall migration.
+
+## Installed two-worker joint profile (W2)
+
+The regression `real Julia joint profile matches sequential output in two
+installed workers` uses the unchanged W1 fixture and exact three-point grid.
+It fits a fresh unrestricted six-fixed/four-random base, runs the public
+sequential profile, then runs the same public profile with `n_cores = 2`.
+Each real constrained worker fit re-estimates five nuisance fixed effects
+and four random effects, retaining all six priors. Complete public outputs,
+including all estimate/component rows and uncertainty, must agree at `1e-8`.
+Worker joint/marginal objectives, convergence, positive-definite uncertainty,
+active estimates/SEs and full covariance are also checked directly against
+the independent native reference at the unchanged W1 tolerances.
+
+Install the candidate in an isolated R library and start fresh R loading
+that installation, not `pkgload::load_all()`. The regression intentionally
+skips a source-loaded parent. Create the empty library directory first.
+With `FIMS_RUN_JULIA_INTEGRATION=true`, the backend regression file can be
+run against the installed namespace:
+
+```powershell
+& 'C:\Program Files\R\R-4.6.2\bin\x64\R.exe' CMD INSTALL --no-multiarch --library=C:\benchmarks\w2-library .
+$env:R_LIBS = 'C:\benchmarks\w2-library'
+$env:FIMS_RUN_JULIA_INTEGRATION = 'true'
+$env:JULIA_HOME = 'C:\path\to\julia\bin'
+$env:JULIA_BINDIR = $env:JULIA_HOME
+$env:LC_ALL = 'C'
+$env:JULIA_NUM_THREADS = '1'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+$env:MKL_NUM_THREADS = '1'
+& 'C:\Program Files\R\R-4.6.2\bin\x64\Rscript.exe' --vanilla -e 'library(FIMS); testthat::test_file("tests/testthat/test-julia-backend.R", package = "FIMS", reporter = "summary", load_helpers = FALSE, stop_on_failure = TRUE)'
+```
+
+Other opt-in real tests in that file also run; the retained W2 driver selects
+only the named regression.
+Both workers are prepared in the same multisession pool that the public
+workflow uses. Entry/exit tracing on `run_modified_pars_fims` writes
+pointer-free call/result records, without replacing the function, fitting
+or bridge. Every actual fit records its PID, installed package path and
+hashes of `DESCRIPTION`, both compiled R databases, `objective.jl` and
+`optimizer.jl`. The three completed calls must span both distinct worker
+PIDs and match the parent's installed candidate, not merely a setup probe.
+Worker sampling profiles begin before the real calls.
+
+A separate two-worker pool receives a genuinely invalid prior standard
+deviation. Trace records prove that the error arises inside a worker's real
+refit initialization. The error must propagate to the caller; after both
+success and failure, the future plan is sequential and worker socket
+connections are closed. A subsequent complete sequential profile must
+recover the original output. No numerical mock or relaxed tolerance closes
+this gate.
+
+Real installed-candidate execution on Windows, R 4.6.2, Julia 1.10.10,
+future 1.70.0 and parallelly 1.47.0 passes **107 assertions**, with no
+failures, errors or skips. This includes the regression plus driver checks
+against the complete saved W1 output and OS worker liveness. Ten real fits
+run: one base, three sequential points, three worker points and three
+sequential recovery points. Two additional worker initialization attempts
+reject the invalid prior, not a mocked solver error. Workers 20216 and 35552
+perform the three actual fits from the isolated `w2-library/FIMS`
+installation; workers 30044 and 31276 exercise the error path. All four
+processes are confirmed stopped after cleanup.
+
+The complete 7,215-row parallel, fresh sequential, recovery and saved W1
+profiles agree at `1e-8`; the largest sequential/parallel estimate or SE
+difference is exactly zero. Native marginal objectives differ by at most
+`2.4e-9`, and worker-fit maximum gradients are below `1.5e-10`, with valid
+positive-definite uncertainty. Full-precision profiles, worker
+provenance/diagnostics and liveness results are retained in the session's
+`w2-real-profile-output.rds`, MD5 `f4923a77b282dd059eabf1609b2de975`.
+The session also retains `w2-real-gate.R` (MD5
+`ba833ed1a52b8867c6594444f4574fec`), parent/four-worker R sampling profiles,
+raw/result RDS and direct-runner logs `w2-direct-7.log` (installation),
+`9.log` (real gate), `10.log` (separate R backend regressions with seven
+disabled opt-in skips) and `20.log` (actual-output consistency).
+
+**Known upstream diagnostic:** after the passing test, R's garbage
+collector reports closing one unused error-cancellation socket. The
+FIMS-free future/furrr reproduction in `w2-direct-19.log` produces the
+same diagnostic on a worker error, but not on success; `18.log` also
+verifies both pools' processes are dead. The warning is not suppressed or
+counted as a numerical test success. The connection table returns to its
+original state and no worker process remains; error propagation and the
+subsequent real profile recovery pass. This does not establish a
+warning-free upstream future cancellation implementation.
+
+One-time Julia preparation for this new installed path took 1,295 seconds
+of precompilation before fitting; it is retained in the real-gate log.
+This shared-host workflow run is not a new P6/final-candidate performance
+measurement, a cross-platform gate or migration completion. No remote CI
+was monitored.

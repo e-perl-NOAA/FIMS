@@ -1,5 +1,10 @@
 # FIMS (development version)
 
+* The joint three-point likelihood profile now has a real two-worker regression
+  against complete sequential output and the existing native reference.
+  Worker instrumentation records installed-candidate provenance and real-fit
+  convergence/covariance without mocking numerical execution; error propagation,
+  worker cleanup and subsequent recovery are covered.
 * Joint sequential likelihood profiles now have an independent native
   three-point reference: five nuisance fixed effects and four random effects
   are re-estimated at each held recruitment level, retaining six priors and
