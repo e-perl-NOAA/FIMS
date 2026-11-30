@@ -7,7 +7,7 @@ The migration is not complete.
 ## Contract for each "continue" request
 
 1. Read this file and select at least one ready, unchecked item by its ID.
-   Name that item before starting. The default next item is **W4**.
+   Name that item before starting. The default next item is **W5**.
 2. Complete the whole item's "Done when" criteria in that work session.
    Starting a run, collecting an intermediate snapshot, writing a proposal,
    or completing one bullet of an item is not completion.
@@ -45,6 +45,7 @@ for a continuation.
 | Parallel diagnostics | Small profiles/retrospectives and the three-point joint profile match sequential/two-worker execution; installed-candidate provenance, worker-error propagation, process shutdown and recovery are verified. An upstream error-cancellation GC diagnostic is documented under W2. |
 | Joint sequential profiling | Three held recruitment levels re-estimate five nuisance fixed effects and four random effects, retaining six priors and matching independent native objectives, estimates, covariance and 32 report-SE families. |
 | Full-model retrospective | Real sequential zero/one-year peels use 49-fixed/29-random and 48-fixed/28-random layouts and match independent native fits, complete covariance, 32 report-SE families and Mohn's rho. |
+| Full-example point forecasts | Five forecast years under fishing mortalities 0.1 and 0.5 match independent native results with both fleets and age/length streams; missing-observation likelihoods, dimensions and scenario direction pass. Historical fitted values/modes are held without refitting or projection uncertainty. |
 | Windows installation/check | A complete compiler-disabled Windows package check, default vignettes, and PDF manual have passed. A final-candidate recheck is still required below. |
 | Recent performance work | Same-mode random curvature is reused, and uncertainty solves start from fitted random modes. A warm Laplace-gradient stage improved from 3.87 to 3.53 seconds with fewer allocations. This does not establish full-fit performance parity. |
 
@@ -1257,7 +1258,7 @@ remain useful and must be reused.
   or a cross-platform gate. No remote CI was monitored; the migration remains
   incomplete. The next ready item is **W4**.
 
-- [ ] **W4 - Pass full-example projections under two fishing scenarios.**
+- [x] **W4 - Pass full-example projections under two fishing scenarios.**
   **Depends on:** P3.
   **Done when:** extend the full example by five forecast years and run two
   explicit fishing scenarios through the existing high-level workflow.
@@ -1265,6 +1266,38 @@ remain useful and must be reused.
   missing forecast observations do not enter likelihoods, fleet quantities/
   array lengths are correct, and scenario effects have the expected direction.
   Do not introduce a new projection-uncertainty feature to close this item.
+  **Completion record:** `a32a3fb3` adds the independent native producer,
+  portable reference, real high-level regressions and related documentation.
+  Two fresh historical native captures reproduce byte-for-byte; fixture
+  `tests/testthat/fixtures/native-projection-oracle.rds` has MD5
+  `b0a6e75c6e2295d8469de33384b21c1a`. Windows x64, R 4.6.2/Julia 1.10.10,
+  single-thread execution passes **390 full-model assertions** and **427**
+  across the complete projection regression file, without failures, errors,
+  warnings or skips. Run with `FIMS_RUN_JULIA_INTEGRATION=true` using
+  `testthat::test_file("tests/testthat/test-projections-looped.R")` after
+  loading the candidate. The existing public workflow extends 30 historical
+  years by five forecast years with 12 ages, 23 length bins and both fleets.
+  All 41 canonical native report fields and the seven likelihood components
+  pass unchanged `1e-8` comparisons. Maximum absolute differences are
+  `4.55e-13` for joint objectives and `2.33e-9` for report values.
+  Future observation likelihoods are zero/unchanged; historical native
+  process terms on five constant deviations are preserved and verified
+  independently with `dnorm`, rather than mistaken for observation leakage.
+  These are conditional point forecasts at the shared native fitted values:
+  historical modes are held as fixed coordinates, without a new fit,
+  integration or projection uncertainty. Dimensions, public year/age/bin keys,
+  unchanged historical states and expected catch/biomass direction all pass.
+  Session `a506d76e-0b35-440b-909a-920363b92262/files` retains pointer-free
+  `w4-real-output.rds` (MD5 `1af81bc2a88b7569b3a1706cc3d04997`),
+  native/per-point captures, actual drivers, raw/results/verification RDS,
+  R profiles, live progress and five Julia sampling snapshots.
+  Logs `w4-direct-9.log`/`10.log` record native reproduction, `12.log` the
+  profiled real gate, `21.log` the final uninstrumented full test file and
+  `14.log`/`16.log` output verification.
+  [Commands, design, process-density caveat and evidence](../tests/testthat/fixtures/native-backend-oracle.md#full-model-five-year-projections-w4)
+  distinguish point forecasts from refitting/uncertainty and performance gates.
+  No remote CI was monitored; the migration remains incomplete.
+  The next ready item is **W5**.
 
 - [ ] **W5 - Close the real-fit simulation compatibility gate.**
   **Depends on:** none.
