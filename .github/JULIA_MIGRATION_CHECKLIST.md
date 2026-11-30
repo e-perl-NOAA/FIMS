@@ -7,7 +7,7 @@ The migration is not complete.
 ## Contract for each "continue" request
 
 1. Read this file and select at least one ready, unchecked item by its ID.
-   Name that item before starting. The default next item is **W1**.
+   Name that item before starting. The default next item is **W2**.
 2. Complete the whole item's "Done when" criteria in that work session.
    Starting a run, collecting an intermediate snapshot, writing a proposal,
    or completing one bullet of an item is not completion.
@@ -43,6 +43,7 @@ for a continuation.
 | Fresh configuration fits | Thirteen bounded two-fleet reference cases pass 1,640 real-Julia comparisons, including heterogeneous bins/coverage and missing observations, scalar/per-age proportion female, both VonBertalanffySchnute variability routes, static scalar/per-age and year-by-age AgeSpecific layouts, jointly estimated DoubleLogistic limbs, growth/selectivity/catchability/recruitment, four random effects, and fixed/random-effect priors. |
 | R compatibility | Live objectives/gradients/Hessians/reports, uncertainty adapters, conditional observation simulation, extraction, and small projection checks exist. |
 | Parallel diagnostics | Small single-fixed-effect profiles and retrospectives match between sequential and two-worker execution; current installed worker-package provenance was verified. |
+| Joint sequential profiling | Three held recruitment levels re-estimate five nuisance fixed effects and four random effects, retaining six priors and matching independent native objectives, estimates, covariance and 32 report-SE families. |
 | Windows installation/check | A complete compiler-disabled Windows package check, default vignettes, and PDF manual have passed. A final-candidate recheck is still required below. |
 | Recent performance work | Same-mode random curvature is reused, and uncertainty solves start from fitted random modes. A warm Laplace-gradient stage improved from 3.87 to 3.53 seconds with fewer allocations. This does not establish full-fit performance parity. |
 
@@ -1093,7 +1094,7 @@ remain useful and must be reused.
 
 ## W. Larger real R workflows and opt-in tutorials
 
-- [ ] **W1 - Complete a multi-parameter likelihood profile sequentially.**
+- [x] **W1 - Complete a multi-parameter likelihood profile sequentially.**
   **Depends on:** the existing joint-configuration fixture.
   **Done when:** profile three values of one parameter while genuinely
   re-estimating other fixed effects and multiple random effects in a bounded
@@ -1101,6 +1102,59 @@ remain useful and must be reused.
   change, priors are retained, likelihood components sum correctly, and the
   profile optimum agrees with an independent reference within the grid's
   resolution. Save a reproducible regression and actual outputs.
+
+  **Completed:** implementation/reference commit `09ff962a` closes this
+  gate using the existing EWAA joint-prior configuration. A fresh unrestricted
+  native six-fixed/four-random fit supplies the profile center; three
+  constrained native fits map recruitment `log_rzero` constant at
+  `13.79574128950626`, `13.89574128950626` and `13.99574128950626`.
+  Each genuinely re-estimates five nuisance fixed effects and all four
+  random effects from the original starts. All six normal/lognormal priors
+  remain, including the prior on the held parameter. Across endpoints,
+  nuisance fixed estimates change by up to `0.01856947` and random effects
+  by `0.1741368`. Native marginal objectives are
+  `556.2630354915950`, `556.0440784561189`, `556.2604254234719`.
+  The center is the profile minimum and agrees with the unrestricted optimum.
+
+  **Independent reference:** two fresh historical native processes reproduce
+  the pointer-free fixture byte-identically, MD5
+  `aa12be8c0063adc35a606ccc954ea1ed`; generator MD5 is
+  `19b27777f79bad2ca2bca8e0db5519e9`. Independent R fixed-effect priors
+  augment native TMB, preserving the historical implementation at `1e5a64a8`
+  and DLL MD5 `7791104ab1295dcec1725062eb5f1f0a`. Complete constrained
+  9-by-9 covariance passes Hessian step-halving stability checks; native AD
+  supplies all 32 report-SE families. No Julia evaluation generates native
+  expectations.
+
+  **Verification:** real R 4.6.2/Julia 1.10.10 execution passes **371
+  assertions**, without failures, errors or skips. Seven actual fits cover
+  the base, three public `run_fims_likelihood(n_cores = 1)` refits and three
+  separate direct refits exposing convergence/uncertainty. The complete
+  7,215-row public estimate table matches the direct refits at `1e-8`.
+  All held inputs/estimates remain constant; nuisance estimates change;
+  priors and component sums reconstruct joint objectives. Marginal objectives,
+  covariance and derived estimates/SEs match native at unchanged tolerances.
+  The maximum marginal discrepancy is `2.4e-9`; direct-refit gradients are
+  below `1.5e-10`, with convergence zero and positive-definite uncertainty.
+  Profile ranges spanning zero no longer warn solely because no grid
+  offset is exactly zero; focused range-warning regressions pass too.
+  The separate R backend regression file passes with six disabled opt-in
+  skips, not counted as real numerical evidence.
+
+  **Execution recovery and persistence:** the ordinary shell, independent
+  runner and terminal stayed unresponsive after restarting the app. A
+  temporary session-only direct-executable runner (`shell: false`) successfully
+  invoked Rscript and Git without changing numerical methods or acceptance
+  criteria. No remote CI was monitored. The session retains
+  `w1-real-gate.R`, `w1-real-gate.Rprof`, raw/results RDS and the actual
+  `w1-real-profile-output.rds` (MD5 `735d655bcd2610525825ccca2fecbf9e`).
+  Direct-runner logs `w1-direct-4.log`, `6.log`, `9.log`, `10.log`,
+  `7.log` and `13.log` retain native captures/reproduction, real validation,
+  R regressions and output consistency.
+  [Design/provenance/regeneration and verification command](../tests/testthat/fixtures/native-backend-oracle.md#independent-sequential-joint-profile-w1)
+  are preserved with the regression. This is not a two-worker result,
+  final-candidate performance measurement or migration completion.
+  The next ready item is **W2**.
 
 - [ ] **W2 - Pass the same joint profile through two real R workers.**
   **Depends on:** W1.
