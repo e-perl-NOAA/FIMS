@@ -1,5 +1,12 @@
 # FIMS (development version)
 
+* Full-example five-year point forecasts under fishing mortalities 0.1 and 0.5
+  now have reproducible independent native references and real Julia regressions.
+  Both fleets, age/length streams, missing-observation likelihoods, array/year
+  layouts and expected scenario effects are covered. These conditional forecasts
+  do not refit historical parameters or add projection uncertainty. Historical
+  process density on constant future deviations is preserved and checked
+  analytically, separately from observation likelihoods.
 * Retrospective peels now shorten catch as well as other observations and
   trim time-indexed parameters and matching priors. Previously, retained
   catches kept the original model horizon. Peels retain the additional

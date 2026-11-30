@@ -256,7 +256,16 @@ Regardless if there are projections or not, the model is fit using the `FIMS::fi
 
 The full projection refit and its plot are opt-in during vignette builds.
 Set `FIMS_RUN_SLOW_VIGNETTES=true` to execute them. Routine integration tests
-exercise real Julia projections on small models.
+exercise real Julia projections on small models and five-year full-example
+point forecasts under two fishing scenarios against independent native results.
+The latter evaluate historical fitted values and recruitment modes without
+refitting or computing projection uncertainty.
+
+As in the historical native implementation, constant future recruitment
+deviations still contribute to an active recruitment-process density, even
+when their own distribution fields are omitted. These are process terms,
+not likelihood contributions from missing observations; during an extended
+refit they can affect the estimated recruitment standard deviation.
 
 ```{r projection-fit, eval=run_slow_vignettes}
 projection_fit <- parameters_projection |>

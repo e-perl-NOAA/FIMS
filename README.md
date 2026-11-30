@@ -179,6 +179,13 @@ and static conversion data are unchanged. The full-model zero/one-year
 regression checks the resulting 49-fixed/29-random and 48-fixed/28-random
 layouts against independently fitted native references, including complete
 covariance, all 32 report-SE families, retrospective year labels and Mohn's rho.
+Full-example five-year point forecasts also match independent native results
+under fishing mortalities 0.1 and 0.5, retaining both fleets and age/length data.
+Missing forecast observations contribute no observation likelihood.
+These conditional forecasts hold historical fitted values, including recruitment
+modes, without refitting or adding projection uncertainty. The historical process
+density still includes constant future recruitment deviations; its additional
+normal terms are checked separately, not mistaken for observation contributions.
 The saved complete 49-fixed/29-random fit passes native comparisons of estimates,
 full covariance and 32 derived-report standard-error families; this saved-fit
 check is not a fresh full-fit benchmark. A subsequent
