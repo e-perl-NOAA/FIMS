@@ -1415,6 +1415,23 @@ remain useful and must be reused.
   with `FIMS_RUN_SLOW_VIGNETTES=true`; the fit, growth/length outputs,
   uncertainty, and figures are valid. Record the actual runtime and profile.
 
+  **Bounded attempt (2026-11-30): incomplete.** Real execution exposed and
+  fixed singleton fleet metadata and single recruitment-value bridge shapes
+  (`9cb12348`); the corrected standalone Julia suite passes 293 checks.
+  The original full tutorial fit still did not return a validated solution
+  before the revised plan's 30-minute deadline. Its total numerical attempt
+  was 3123.307 seconds, including 1323.204 seconds before that plan;
+  5950 trial objective/gradient checkpoints are not a completed fit.
+  The last logged trial maximum gradient was 0.1075239792.
+  No duplicate uncertainty fit was launched; post-fit uncertainty could not
+  run without an accepted solution. Retained
+  [bounded-attempt.rds](../data-raw/benchmarks/growth-vignette-2026-11-30/bounded-attempt.rds)
+  (MD5 `943a6553feb21deb438225f5ebf41abc`) and the
+  [benchmark record](../data-raw/BACKEND_BENCHMARK.md#bounded-attempt-w7-remains-incomplete)
+  preserve the deadline, source hashes and 292 Julia snapshot records.
+  Next work remains W7: diagnose the full example's optimization/convergence;
+  no completed render, uncertainty or figures are claimed.
+
 - [ ] **W8 - Execute the opt-in diagnostics tutorial.**
   **Depends on:** W1, W2, W3, P6.
   **Done when:** `fims-diagnostics.Rmd` executes its actual model fits,

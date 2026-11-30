@@ -1127,3 +1127,107 @@ data-selection, profile, PNG-signature and portable-export checks. Resume
 R warnings are empty; this is not a blanket claim about every captured
 message in preceding attempts. The original source vignette is unchanged.
 No remote CI was monitored; the overall migration remains incomplete.
+
+## W7: opt-in parametric-growth tutorial execution
+
+The original `fims-growth-vonb-schnute.Rmd` creates one fleet, two modeled
+years, 30 ages and 29 length-bin centers, with known growth parameters.
+Its fitting chunk estimates the three VonBertalanffySchnute curve parameters
+alongside the default population/fleet parameters, from original starts
+150/800/0.22, with five restarts, no Newton steps, and controls 10000/10000.
+It explicitly requests `get_sd = FALSE`. Executing this original path must
+not be described as successful parameter/report uncertainty estimation.
+
+The session driver `w7-growth-gate.R` renders the unchanged whole tutorial
+with `FIMS_RUN_SLOW_VIGNETTES=true`, using R 4.6.2, Julia 1.10.10, Pandoc 3.13
+and one Julia/BLAS thread. Traces add only optimizer diagnostics and per-fit
+R/Julia sampling profiles. The initial plan included a separately labeled,
+same-input five-restart fit requesting `get_sd = TRUE`. After observing the
+cost, the user approved reusing the original solution instead: evaluate
+post-fit marginal curvature and propagate parameter/report uncertainty at
+the saved estimates, without another outer optimization. This does not
+replace the original tutorial fit. Generated noisy length-at-age observations remain plot-only,
+not new model inputs. These are Julia workflow checks, not new independent
+native references or a matched performance comparison.
+
+Initial real execution exposed singleton-vector conversion errors in the
+R-to-Julia boundary. JuliaCall unboxes one-element R vectors. Consequently,
+the single fleet name was counted as characters and `"Logistic"` was indexed
+as `"L"`; restoring only the string fields then exposed a zero-dimensional
+length-count comparison being converted to a `BitVector`. Canonical input
+normalization now restores vector shape for per-fleet names, selectivity
+settings, stream flags and length-bin counts. Multi-fleet vectors and scalar
+model settings retain their existing shapes. Direct evaluation/report and
+prepared optimization paths share the normalization.
+The next real run exposed a single recruitment value being passed as a
+scalar to a vector-valued process likelihood. Recruitment deviations and
+explicit recruitment values now retain vector likelihood semantics even
+when the bridge unboxes them; both normal and lognormal process families
+are covered without changing their formulas.
+
+The focused Julia regression preserves equivalent vector/scalar one-fleet
+metadata, including named-tuple inputs and growth-derived size probabilities.
+The original real render and the pre-fix focused test both expose
+`Unsupported selectivity type: L`; the string-only retry exposes
+`cannot create a BitVector from a 0-dimensional iterator`. Failed artifacts
+are retained in session `a506d76e-0b35-440b-909a-920363b92262/files`,
+`w7-growth-01`/`02`/`03`; none counts as completion. The third failed at
+the recruitment process with `Observed and expected data must have matching
+dimensions.` Existing dependencies
+were restored only after the standalone command reported missing
+`ComponentArrays`. Dependency resolution/precompilation and the focused
+test-wrapper interruption are separate from accepted fit runtime evidence.
+The corrected candidate's full standalone Julia suite passes all 293 checks
+(`w7-direct-17.log`), including both process families and parameterizations
+for one recruitment value. This does not substitute for the real tutorial
+and requested-uncertainty checks.
+
+The revised session harness retains the compiled environment and completed
+regressions. A guard lets the running original fit/render finish and stops
+the driver when it reaches the planned duplicate fit. Post-fit evaluation
+uses `evaluate_fixed_objective(..., 2)` for marginal curvature, the original
+saved joint Hessian, and the backend's existing covariance/report-SE helpers.
+It must preserve the fitted estimates, objective and convergence status.
+A 30-minute remaining-work budget prevents another unbounded attempt;
+exhausting that budget is an incomplete W7 gate, not a successful result.
+
+### Bounded attempt: W7 remains incomplete
+
+The revised plan's deadline was enforced at 2026-11-30 16:48:20 EST,
+30 minutes after approval. The existing original fit had already run for
+1323.204 seconds before approval; its total numerical attempt was
+3123.307 seconds (52.06 minutes), excluding startup. It was stopped
+externally without a returned, validated fit. No duplicate uncertainty
+fit was launched, and the post-fit uncertainty harness was not run because
+there was no accepted solution to reuse. There is no completed render,
+verified covariance/report uncertainty, or accepted figure evidence.
+
+The attempt recorded 5950 objective and 5950 gradient evaluation
+checkpoints, including line-search trial points; these are not optimizer
+iteration counts. The last logged trial objective was 187.4958748567947
+and maximum absolute gradient was 0.1075239792428987. These are not a
+validated final solution. The 292 retained Julia snapshots include 291
+in-run snapshots; their measured write time totals 131.186 seconds
+(about 4.2% of the numerical attempt), so snapshot writing alone does not
+explain the long run. Cold dependency precompilation reported another
+1199 seconds before rendering, overlapping the standalone regression
+command; these timings must not be added as independent sequential costs.
+
+Portable
+[`bounded-attempt.rds`](benchmarks/growth-vignette-2026-11-30/bounded-attempt.rds)
+(MD5 `943a6553feb21deb438225f5ebf41abc`) records the explicit incomplete
+status, source hashes, budget, last trial evaluations and profile index/
+snapshot hashes. It is not a successful-fit verification artifact.
+The unchanged vignette source MD5 is `8915b84aba5bf1e7a6a38349904755d5`.
+The singleton fixes are committed as `9cb12348`; session
+`a506d76e-0b35-440b-909a-920363b92262/files` retains the raw attempt,
+R/Julia profiles, bounded guard and prepared post-fit uncertainty helpers.
+`w7-direct-17.log` records the passing corrected standalone suite;
+`w7-direct-29.log` records the deadline stop and `w7-direct-31.log`
+records the curated attempt. The original process has exited.
+
+W7 must remain unchecked. Completing it now requires investigating the
+full tutorial's slow optimization/convergence rather than repeating
+dependency preparation, unchanged regressions or a second full fit.
+No numerical tolerances, starts, controls, data or model masks were changed,
+and no remote CI was monitored.
