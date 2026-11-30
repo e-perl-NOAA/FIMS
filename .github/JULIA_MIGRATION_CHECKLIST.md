@@ -7,7 +7,7 @@ The migration is not complete.
 ## Contract for each "continue" request
 
 1. Read this file and select at least one ready, unchecked item by its ID.
-   Name that item before starting. The default next item is **W3**.
+   Name that item before starting. The default next item is **W4**.
 2. Complete the whole item's "Done when" criteria in that work session.
    Starting a run, collecting an intermediate snapshot, writing a proposal,
    or completing one bullet of an item is not completion.
@@ -44,6 +44,7 @@ for a continuation.
 | R compatibility | Live objectives/gradients/Hessians/reports, uncertainty adapters, conditional observation simulation, extraction, and small projection checks exist. |
 | Parallel diagnostics | Small profiles/retrospectives and the three-point joint profile match sequential/two-worker execution; installed-candidate provenance, worker-error propagation, process shutdown and recovery are verified. An upstream error-cancellation GC diagnostic is documented under W2. |
 | Joint sequential profiling | Three held recruitment levels re-estimate five nuisance fixed effects and four random effects, retaining six priors and matching independent native objectives, estimates, covariance and 32 report-SE families. |
+| Full-model retrospective | Real sequential zero/one-year peels use 49-fixed/29-random and 48-fixed/28-random layouts and match independent native fits, complete covariance, 32 report-SE families and Mohn's rho. |
 | Windows installation/check | A complete compiler-disabled Windows package check, default vignettes, and PDF manual have passed. A final-candidate recheck is still required below. |
 | Recent performance work | Same-mode random curvature is reused, and uncertainty solves start from fitted random modes. A warm Laplace-gradient stage improved from 3.87 to 3.53 seconds with fewer allocations. This does not establish full-fit performance parity. |
 
@@ -1204,13 +1205,57 @@ remain useful and must be reused.
   cross-platform result. No remote CI was monitored; the migration remains
   incomplete. The next ready item is **W3**.
 
-- [ ] **W3 - Complete a full-model retrospective peel.**
+- [x] **W3 - Complete a full-model retrospective peel.**
   **Depends on:** P3, P6.
   **Done when:** run the reference model with zero and one terminal year
   removed through the high-level retrospective workflow. Compare the peeled
   fit to an independent native peel; verify shortened parameter/data layouts,
   objectives, convergence, valid uncertainty, priors where applicable, and
   estimate/year labels. Retain profiles and full-precision outputs.
+
+  **Completed:** 2026-11-30; implementation commit `932a95ca`.
+  The public sequential workflow now performs a true peel: catches no longer
+  retain the original horizon, and annual parameter/prior rows are shortened.
+  Weights retain the additional biological year and static conversions remain.
+  Original prior targets are validated before legitimate terminal rows are
+  removed; invalid targets cannot disappear silently.
+
+  **Verification:** Windows x64, R 4.6.2, Julia 1.10.10, TMB 1.9.21 and one
+  Julia/BLAS thread. `w3-real-gate.R` executes the real high-level `0:1`
+  retrospective and passes **187 assertions**, with no failures, errors,
+  warnings or skips. Exit tracing captures the actual fits without replacing
+  fitting or bridge execution. Observation years shorten from 30 to 29;
+  fixed/random counts change from 49/29 to 48/28. Both fits converge with
+  gradients below `9.8e-10` and positive-definite complete 78-by-78/76-by-76
+  covariance. All 32 native derived estimate/SE families, complete public
+  output/year labels, likelihood sums and independently reconstructed
+  spawning-biomass/recruitment Mohn's rho pass unchanged tolerances.
+  Maximum absolute marginal/joint objective differences are `1.23e-9`/`4.60e-7`.
+  The full reference has no parameter priors; the 26 focused layout/input
+  assertions cover global and timed fixed/random priors separately.
+
+  Two fresh independent native captures are byte-identical (fixture MD5
+  `fcf037bc69082b74f9f3f5a731b02832`). Native-only optimizer polishing improves
+  contrast accuracy, followed by a final restart with the original stopping
+  controls; failed native attempts are rejected, not assigned success codes.
+  Historical numerical sources/DLL and comparison tolerances are unchanged.
+  The separate R backend file passes 728 assertions with eight disabled
+  opt-in skips; the final fixture/layout checks pass 58 assertions again.
+  These R-only checks do not substitute for the real gate.
+
+  **Evidence:** session files under
+  `.copilot\session-state\a506d76e-0b35-440b-909a-920363b92262\files` retain
+  pointer-free `w3-final-retrospective-output.rds` (MD5
+  `9e92a634d3f532b1f1830322abb81aaa`), `w3-real-gate.R`, native/per-peel
+  snapshots, R profiles, 14 periodic Julia sampling snapshots, live optimizer
+  progress and raw/results/verification RDS. Logs `w3-direct-27.log`/`28.log`
+  capture native reproduction, `30.log` the real gate, `32.log` the final
+  fixture/layout checks and `35.log` actual-output/covariance/hash checks.
+  [Full design, commands, results and profiling details](../tests/testthat/fixtures/native-backend-oracle.md#full-model-retrospective-peels-w3)
+  distinguish the real gate from R-only checks and document rejected attempts.
+  These shared-host profiled runs are not final-candidate performance evidence
+  or a cross-platform gate. No remote CI was monitored; the migration remains
+  incomplete. The next ready item is **W4**.
 
 - [ ] **W4 - Pass full-example projections under two fishing scenarios.**
   **Depends on:** P3.
