@@ -785,3 +785,98 @@ and standalone Julia suite pass; five disabled opt-in R bridge tests are not
 counted as real execution evidence. Existing integration CI paths include
 these cases; no remote CI was monitored. This is numerical validation, not
 a final-candidate full-fit performance measurement or migration completion.
+
+## Independent sequential joint profile (W1)
+
+`native-joint-profile-oracle.rds` extends the existing
+`EWAA-joint-priors` configuration, not the single-fixed-effect diagnostic
+example. It contains a fresh unrestricted native fit with six fixed effects
+and four coupled recruitment random effects, plus three native constrained
+fits. The profiled `Recruitment/log_rzero` values are the unrestricted
+native optimum plus `-0.1`, `0` and `0.1`. At each point, TMB maps that
+coordinate to a constant and genuinely re-estimates five nuisance fixed
+effects (four Logistic selectivity parameters and survey catchability) and
+all four random effects from the original starting parameters.
+
+All six existing normal/lognormal fixed-effect priors are retained, including
+the prior on the held recruitment level. The historical native initializer
+has no `priors` argument; independent R densities and analytic scores augment
+its native marginal objective as in the earlier fixed-prior configuration
+reference. These fixed-only priors do not change the conditional modes at
+identical fixed coordinates. Native TMB supplies the likelihood, conditional
+random modes and AD report derivatives. The augmented marginal Hessian is
+passed to native `sdreport` for complete fixed/random covariance and report
+SEs. Both the unrestricted 10-by-10 and constrained 9-by-9 covariances are
+positive definite and stable when halving Hessian differencing steps from
+`1e-4` to `5e-5`. Each fit retains 2,216 derived rows in all 32 common SE
+families. No Julia output, modified historical sources or new compilation
+construct these expectations.
+
+| Held `log_rzero` | Native marginal objective | Native joint objective |
+| ---: | ---: | ---: |
+| 13.79574128950626 | 556.2630354915950 | 549.7380346672288 |
+| 13.89574128950626 | 556.0440784561189 | 549.5074622007832 |
+| 13.99574128950626 | 556.2604254234719 | 549.7123822360503 |
+
+The unrestricted native marginal optimum is `556.0440784570897`. All native
+fits converge with fixed gradients below `1e-3` and conditional random scores
+below `1e-6`. Between the grid endpoints, nuisance fixed estimates change by
+up to `0.01856947` and random effects by `0.1741368`, so this is not a
+fixed-point evaluation masquerading as a profile. Native/prior components
+sum to the joint objective; the random-curvature Laplace adjustment recovers
+the distinct marginal objective.
+
+Two fresh native-only processes produce byte-identical pointer-free
+fixtures, MD5 `aa12be8c0063adc35a606ccc954ea1ed`. Provenance retains historical
+revision `1e5a64a8`, native DLL MD5 `7791104ab1295dcec1725062eb5f1f0a`,
+source/input hashes, generator MD5 `19b27777f79bad2ca2bca8e0db5519e9`,
+R 4.6.2, TMB 1.9.21 and optimizer controls (400 iterations/1,000 evaluations,
+up to three restarts). Generate from the candidate root in fresh R with the
+preserved historical checkout/DLL and a **new output path**:
+
+```powershell
+$env:LC_ALL = 'C'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+$env:MKL_NUM_THREADS = '1'
+& 'C:\Program Files\R\R-4.6.2\bin\x64\Rscript.exe' --vanilla data-raw\generate_native_joint_profile_oracle.R C:\benchmarks\native-oracle C:\benchmarks\native-joint-profile-new.rds
+Get-FileHash tests\testthat\fixtures\native-joint-profile-oracle.rds,C:\benchmarks\native-joint-profile-new.rds -Algorithm MD5
+```
+
+The regression `real Julia sequential joint profile matches native reoptimization`
+uses the actual `run_fims_likelihood(n_cores = 1)` workflow at the exact
+native grid. Separate real direct refits expose convergence and uncertainty
+not returned by the profile interface; their complete estimate tables must
+match the public profile at `1e-8`. Native comparisons retain optimized
+objective `1e-6` and estimate/covariance/SE `1e-4` tolerances. The regression
+checks the constant held input/estimate, changing fixed/random nuisance
+estimates, all six independently reconstructed prior densities, component
+sums and the location of the marginal profile minimum within grid resolution.
+Run it through the existing N2 opt-in backend regression command above.
+No mocked bridge or standalone formula is counted as real workflow evidence.
+Asymmetric offsets spanning zero are valid even if no grid offset is exactly
+zero; the range-warning condition now checks the range rather than membership.
+
+Real R 4.6.2/Julia 1.10.10 execution passes **371 assertions** without
+failures, errors or skips. This runs seven real fits: one unrestricted base,
+three public sequential profile refits and three independent direct refits
+for diagnostics. All profile refits converge with positive-definite
+uncertainty; direct-refit gradients are below `1.5e-10`. The largest marginal
+objective difference from native is `2.4e-9`. The full public profile has
+7,215 estimate/component rows and its minimum is the center grid point,
+matching native within the `0.1` grid resolution. Complete covariance and
+all 32 derived estimate/SE families pass the existing tolerances.
+
+Full-precision actual Julia outputs, the complete public profile and direct
+refit diagnostics are saved in the session's `w1-real-profile-output.rds`
+(MD5 `735d655bcd2610525825ccca2fecbf9e`). The session also retains
+`w1-real-gate.R`, its R sampling profile, raw/results RDS and direct-runner
+logs: `w1-direct-4.log`/`6.log` (native captures), `9.log` (reproduction),
+`10.log` (passing real gate), `7.log` (separate R backend regressions,
+six disabled opt-in skips) and `13.log` (actual-output consistency).
+The shell and terminal remained unresponsive after restarting the app;
+a temporary session-only runner launched Rscript/Git directly with
+`shell: false`. This changes execution transport, not models or assertions.
+The R-only checks and disabled tests are not counted as real bridge evidence.
+No remote CI was monitored. This sequential gate does not close W2's
+two-worker case, final-candidate performance checks or the overall migration.

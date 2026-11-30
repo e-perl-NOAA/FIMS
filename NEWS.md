@@ -1,5 +1,11 @@
 # FIMS (development version)
 
+* Joint sequential likelihood profiles now have an independent native
+  three-point reference: five nuisance fixed effects and four random effects
+  are re-estimated at each held recruitment level, retaining six priors and
+  checking joint/marginal objectives, covariance and report uncertainty.
+  Profile ranges spanning zero no longer warn merely because the grid does
+  not contain an exact zero offset.
 * Normal/lognormal recruitment-process comparisons now cover both `log_devs`
   and `log_r`, with six fixed and four random effects, complete covariance and
   all 32 derived-report SE families. Independent native lognormal references

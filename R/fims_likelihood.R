@@ -162,7 +162,7 @@ run_fims_likelihood <- function(
   # calculate vector
   values <- seq(min, max, length = length)
 
-  if (!0 %in% values) {
+  if (min > 0 || max < 0) {
     cli::cli_warn("Inputs min and max don't span 0. Are you sure this is right?")
   }
 

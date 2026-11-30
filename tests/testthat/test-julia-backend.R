@@ -106,6 +106,16 @@ test_that("likelihood profiles retain the base model backend and priors", {
   expect_length(captured, 3L)
   expect_true(all(vapply(captured, \(x) identical(x[["backend"]], "julia"), logical(1))))
   expect_true(all(vapply(captured, \(x) identical(x[["priors"]], priors), logical(1))))
+  expect_no_warning(FIMS::run_fims_likelihood(
+    model = structure(list(), class = "FIMSFit"),
+    parameters = parameters, data = data_big, n_cores = 1,
+    min = -0.11, max = 0.09, length = 3
+  ))
+  expect_warning(FIMS::run_fims_likelihood(
+    model = structure(list(), class = "FIMSFit"),
+    parameters = parameters, data = data_big, n_cores = 1,
+    min = 0.1, max = 0.2, length = 3
+  ), "don't span 0")
 })
 
 test_that("retrospective analyses forward backend and priors to every peel", {
@@ -3117,6 +3127,162 @@ test_that("Julia likelihood plots count equal-valued components separately", {
     dplyr::filter(.data$group_clean == "Total")
   expect_equal(totals[["total_like"]], c(-4, -10))
   expect_equal(totals[["total_like_change"]], c(0, 6))
+})
+
+test_that("native joint profile reference reestimates nuisance and random effects", {
+  oracle <- readRDS(testthat::test_path("fixtures", "native-joint-profile-oracle.rds"))
+  expect_equal(length(oracle[["points"]]), 3L)
+  expect_equal(nrow(oracle[["priors"]]), 6L)
+  for (point in oracle[["points"]]) {
+    expect_equal(sum(point[["parameters_table"]][["estimation_type"]] == "fixed_effects"), 5L)
+    expect_equal(sum(point[["parameters_table"]][["estimation_type"]] == "random_effects"), 4L)
+    expect_equal(dim(point[["covariance"]]), c(9L, 9L))
+    expect_gt(min(eigen(point[["covariance"]], symmetric = TRUE, only.values = TRUE)[["values"]]), 0)
+    expect_equal(solve(point[["fixed_hessian"]]), solve(point[["check_fixed_hessian"]]),
+      tolerance = 1e-5)
+    expect_equal(point[["marginal"]] - point[["report"]][["jnll"]],
+      point[["laplace_adjustment"]], tolerance = 1e-10)
+    expect_equal(sum(point[["report"]][["nll_components"]]) +
+      sum(point[["prior_nll_components"]]), point[["report"]][["jnll"]], tolerance = 1e-10)
+    expect_lt(max(abs(tail(point[["joint_gradient"]], 4L))), 1e-6)
+  }
+  marginal <- purrr::map_dbl(oracle[["points"]], "marginal")
+  expect_equal(which.min(marginal), 2L)
+  expect_equal(marginal[[2]], oracle[["base"]][["marginal"]], tolerance = 1e-6)
+  lower <- oracle[["points"]][[1]][["parameters_table"]]
+  upper <- oracle[["points"]][[3]][["parameters_table"]]
+  for (type in c("fixed_effects", "random_effects")) {
+    rows <- lower[["estimation_type"]] == type
+    expect_gt(max(abs(lower[["estimated"]][rows] - upper[["estimated"]][rows])), 1e-3)
+  }
+})
+
+test_that("real Julia sequential joint profile matches native reoptimization", {
+  skip_if(Sys.getenv("FIMS_RUN_JULIA_INTEGRATION") != "true",
+    "Set FIMS_RUN_JULIA_INTEGRATION=true to exercise the real Julia joint profile.")
+  oracle <- readRDS(testthat::test_path("fixtures", "native-joint-profile-oracle.rds"))
+  keys <- c("module_name", "fleet", "label", "year_i", "age", "length")
+  check_fit <- function(fit, reference) {
+    expect_equal(get_opt(fit)[["convergence"]], 0L)
+    expect_true(get_sdreport(fit)[["pdHess"]])
+    expect_lt(get_max_gradient(fit), 1e-3)
+    expect_identical(attr(get_input(fit), "julia_priors"), oracle[["priors"]])
+    expect_equal(get_opt(fit)[["objective"]], reference[["marginal"]], tolerance = 1e-6)
+    expect_equal(get_report(fit)[["jnll"]], reference[["report"]][["jnll"]], tolerance = 1e-6)
+    estimates <- get_estimates(fit)
+    parameters <- estimates |>
+      dplyr::filter(.data$estimation_type %in% c("fixed_effects", "random_effects"))
+    matched <- reference[["parameters_table"]] |>
+      dplyr::inner_join(parameters, by = keys,
+        suffix = c("_native", "_julia"), relationship = "one-to-one")
+    expect_equal(nrow(matched), nrow(parameters))
+    expect_equal(nrow(matched), nrow(reference[["parameters_table"]]))
+    expect_equal(matched[["estimated_julia"]], matched[["estimated_native"]], tolerance = 1e-4)
+    expect_equal(unname(matched[["uncertainty_julia"]]), unname(matched[["uncertainty_native"]]),
+      tolerance = 1e-4)
+    counts <- get_number_of_parameters(fit)
+    expect_equal(counts[["fixed_effects"]], if (is.null(reference[["value"]])) 6L else 5L)
+    expect_equal(counts[["random_effects"]], 4L)
+    fit_result <- environment(get_obj(fit)[["fn"]])[["fit_result"]]
+    ids <- matched[["parameter_id"]]
+    covariance <- as.matrix(fit_result[["covariance"]])[ids, ids]
+    expect_equal(unname(covariance), reference[["covariance"]], tolerance = 1e-4)
+    derived <- estimates |>
+      dplyr::filter(.data$estimation_type == "derived_quantity") |>
+      dplyr::inner_join(reference[["derived"]], by = keys,
+        suffix = c("_julia", "_native"), relationship = "one-to-one")
+    expect_equal(nrow(derived), nrow(reference[["derived"]]))
+    for (label in unique(reference[["derived"]][["label"]])) {
+      rows <- derived |> dplyr::filter(.data$label == .env$label)
+      expect_equal(unname(rows[["estimated"]]), unname(rows[["estimate"]]),
+        tolerance = 1e-4, info = label)
+      expect_equal(unname(rows[["uncertainty_julia"]]), unname(rows[["uncertainty_native"]]),
+        tolerance = 1e-4, info = label)
+    }
+    components <- estimates |> dplyr::filter(.data$type == "likelihood")
+    expect_equal(-sum(components[["lpdf"]]), get_report(fit)[["jnll"]], tolerance = 1e-12)
+    expect_equal(components[["estimated"]], -components[["lpdf"]])
+    prior_rows <- oracle[["priors"]] |>
+      dplyr::rename(year_i = "timing") |>
+      dplyr::left_join(estimates |> dplyr::filter(.data$type == "parameter"),
+        by = c("module_name", "fleet", "label", "year_i", "age"),
+        suffix = c("_prior", "_fit"), relationship = "one-to-one")
+    expect_false(anyNA(prior_rows[["estimated"]]))
+    expected_priors <- purrr::pmap_dbl(
+      prior_rows[c("estimated", "distribution_prior", "mean", "sd")],
+      function(estimated, distribution_prior, mean, sd) {
+        -switch(distribution_prior,
+          dnorm = stats::dnorm(estimated, mean, sd, log = TRUE),
+          dlnorm = stats::dlnorm(estimated, mean, sd, log = TRUE))
+      })
+    actual_priors <- components[["estimated"]][components[["label"]] == "parameter_prior"]
+    expect_length(actual_priors, nrow(oracle[["priors"]]))
+    expect_equal(actual_priors, expected_priors, tolerance = 1e-10)
+    expect_equal(actual_priors, reference[["prior_nll_components"]], tolerance = 1e-4)
+    expect_equal(sum(components[["estimated"]][components[["label"]] != "parameter_prior"]),
+      sum(reference[["report"]][["nll_components"]]), tolerance = 1e-6)
+    list(estimates = estimates, covariance = unname(covariance),
+      marginal = get_opt(fit)[["objective"]], joint = get_report(fit)[["jnll"]],
+      convergence = get_opt(fit)[["convergence"]], max_gradient = get_max_gradient(fit),
+      pd_hessian = get_sdreport(fit)[["pdHess"]], prior_components = actual_priors)
+  }
+  fit <- initialize_fims(oracle[["parameters"]], FIMSFrame(oracle[["data"]]),
+    priors = oracle[["priors"]]) |>
+    fit_fims(control = list(iter.max = 400, eval.max = 1000))
+  base_result <- check_fit(fit, oracle[["base"]])
+  fitted_value <- base_result[["estimates"]] |>
+    dplyr::filter(.data$module_name == "Recruitment", .data$label == "log_rzero") |>
+    dplyr::pull(.data$estimated)
+  values <- oracle[["profile"]][["values"]]
+  expect_no_warning(profile <- run_fims_likelihood(
+    fit, oracle[["parameters"]], oracle[["data"]],
+    module_name = "Recruitment", parameter_name = "log_rzero",
+    n_cores = 1, min = values[[1]] - fitted_value,
+    max = values[[3]] - fitted_value, length = 3
+  ))
+  expect_equal(profile[["vec"]], values, tolerance = 1e-12)
+  expect_equal(future::nbrOfWorkers(), 1L)
+  point_results <- list()
+  for (index in seq_along(values)) {
+    value <- values[[index]]
+    reference <- oracle[["points"]][[index]]
+    # Independent direct refits expose convergence and uncertainty not returned
+    # by the profile interface; the entire public estimate table must agree.
+    direct <- run_modified_pars_fims(value, "log_rzero", "Recruitment",
+      oracle[["parameters"]], oracle[["data"]], priors = oracle[["priors"]])
+    result <- check_fit(direct, reference)
+    rows <- profile[["estimates"]] |>
+      dplyr::filter(abs(.data$value_log_rzero - value) < 1e-12) |>
+      dplyr::select(-dplyr::all_of("value_log_rzero"))
+    expect_equal(rows, result[["estimates"]], tolerance = 1e-8)
+    held <- rows |>
+      dplyr::filter(.data$module_name == "Recruitment", .data$label == "log_rzero")
+    expect_equal(nrow(held), 1L)
+    expect_equal(held[["estimated"]], value, tolerance = 1e-12)
+    expect_equal(unname(held[["input"]]), value, tolerance = 1e-12)
+    expect_identical(held[["estimation_type"]], "constant")
+    expect_true(is.na(held[["uncertainty"]]))
+    likelihood <- rows |> dplyr::filter(.data$type == "likelihood")
+    expect_equal(-sum(likelihood[["lpdf"]]), reference[["report"]][["jnll"]], tolerance = 1e-6)
+    point_results[[index]] <- result
+  }
+  marginal <- purrr::map_dbl(point_results, "marginal")
+  native_marginal <- purrr::map_dbl(oracle[["points"]], "marginal")
+  expect_equal(marginal, native_marginal, tolerance = 1e-6)
+  expect_equal(which.min(marginal), which.min(native_marginal))
+  expect_lt(abs(profile[["vec"]][[which.min(marginal)]] -
+    oracle[["base"]][["full_fixed"]][[which(
+      oracle[["base"]][["parameters_table"]][["label"]] == "log_rzero")]]),
+    min(diff(values)) / 2)
+  for (type in c("fixed_effects", "random_effects")) {
+    nuisance <- profile[["estimates"]] |>
+      dplyr::filter(.data$estimation_type == .env$type) |>
+      dplyr::summarize(change = max(.data$estimated) - min(.data$estimated),
+        .by = dplyr::all_of(keys))
+    expect_gt(max(nuisance[["change"]]), 1e-3, label = type)
+  }
+  expect_no_warning(plot <- plot_likelihood(profile))
+  expect_s3_class(plot, "ggplot")
 })
 
 test_that("real Julia profiles and retrospective refits retain their priors", {
