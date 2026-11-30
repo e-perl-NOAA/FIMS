@@ -972,3 +972,127 @@ of precompilation before fitting; it is retained in the real-gate log.
 This shared-host workflow run is not a new P6/final-candidate performance
 measurement, a cross-platform gate or migration completion. No remote CI
 was monitored.
+
+## Full-model retrospective peels (W3)
+
+`native-retrospective-oracle.rds` contains independent historical native fits
+with zero and one terminal observation year removed. The inputs are the exact
+P3/P6 full-precision starting parameters and estimation masks, not reset default
+parameters. The base has 30 observation years, 49 fixed and 29 random effects;
+the true peel has 29 years, 48 fixed and 28 random effects. Both have 12 ages
+and two fleets. Complete active covariance and all 32 common native derived
+estimate/SE families are retained.
+
+The producer `data-raw/generate_native_retrospective_oracle.R` runs in a fresh
+historical native process with Julia disabled. It constructs shortened inputs
+independently, without calling the candidate retrospective helper. All
+observations, including catch, end at the peeled terminal year. Annual fishing
+mortality, natural mortality and recruitment-deviation rows are shortened;
+weights retain one additional biological year and static conversion rows remain.
+It reuses the established native covariance/full-precision extraction helper,
+records source/DLL/input/producer hashes and rejects pointers or machine-local
+paths in the portable output. The historical numerical sources and DLL are
+unchanged.
+
+The native optimizer retains 400/1,000 iteration/evaluation limits and three
+restarts. The first three calls polish with relative objective/singularity
+tolerances of `1e-12`/`1e-15`; the final restart confirms convergence using
+the original stopping controls. Each point records all four control lists.
+This changes optimizer arguments through entry tracing, not native numerical
+sources or returned convergence codes. Simply tightening every call produced
+native singular/false-convergence diagnostics; those attempts were rejected.
+The default native stop left gradients around `3.6e-4`/`2.3e-4`: individual fit and report
+comparisons passed, but subtraction in the spawning-biomass Mohn's-rho contrast
+amplified that residual optimization error beyond the existing `1e-4` relative
+comparison. Improving native reference accuracy resolves the contrast; no
+comparison tolerance or Julia numerical implementation is changed.
+
+Two fresh final native captures are byte-identical (fixture MD5
+`fcf037bc69082b74f9f3f5a731b02832`). Both peels return convergence code zero
+and positive-definite complete covariance; maximum gradients are
+`3.28279843468948e-5` and `4.533352126046e-5`. The rejected captures and
+native-only optimizer probes remain in the session evidence.
+
+The full reference has no parameter priors (`NULL`), so full native prior
+comparison is structurally inapplicable. Separate focused layout regressions
+use real prior serialization to check global, timed fixed-effect and timed
+random-effect priors. Legitimate terminal-year priors are removed, retained
+targets remain, and invalid original targets still error rather than being
+silently discarded. Their final fitting call is mocked only for inspecting
+the layouts; these checks are not counted as real numerical comparisons.
+
+The real regression uses the public `run_fims_retrospective(n_cores = 1)`
+workflow. Exit tracing retains the actual two returned fit objects for
+diagnostics without replacing fitting or the bridge, or adding duplicate
+diagnostic fits. It checks exact inputs/starts, shortened serialized dimensions,
+joint/marginal objectives, convergence/gradients, positive-definite uncertainty,
+complete covariance, all 32 derived estimate/SE families, likelihood sums,
+complete public estimate tables and year labels. Spawning-biomass and recruitment
+Mohn's rho are independently reconstructed from native terminal-year values.
+Optimized objective `1e-6`, estimate/covariance/SE/contrast `1e-4`, and public
+output `1e-8` comparisons are unchanged.
+
+Reproduce the native fixture in a new output file using the separately
+preserved historical checkout:
+
+```powershell
+$env:LC_ALL = 'C'
+$env:JULIA_NUM_THREADS = '1'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+$env:MKL_NUM_THREADS = '1'
+& 'C:\Program Files\R\R-4.6.2\bin\x64\Rscript.exe' --vanilla data-raw\generate_native_retrospective_oracle.R C:\benchmarks\native-oracle C:\benchmarks\native-retrospective-new.rds
+Get-FileHash tests\testthat\fixtures\native-retrospective-oracle.rds,C:\benchmarks\native-retrospective-new.rds -Algorithm MD5
+```
+
+Real Windows x64, R 4.6.2/Julia 1.10.10 execution passes **187 assertions**
+without failures, errors, warnings or skips. This is the actual public
+zero/one-year retrospective with two complete fits, not saved-fit evaluation
+or mocked numerical execution. Both converge with positive-definite complete
+covariance; maximum gradients are below `9.8e-10`. Maximum absolute native
+differences are `1.23e-9` for the marginal objective and `4.60e-7` for the
+joint objective. Active estimates, covariance and all 32 report-SE families
+pass the existing `1e-4` comparisons. Native-derived spawning-biomass and
+recruitment Mohn's-rho relative differences are `4.89e-5` and `1.43e-5`,
+respectively, below the unchanged `1e-4` threshold.
+
+The public output contains 27,485 rows across both peels; all year/fleet/age
+labels in the 25,747 common native derived rows match. The complete public
+tables agree with the captured actual fit tables at `1e-8`. The separate
+R backend regression file passes 728 assertions with eight explicitly
+disabled opt-in tests. After installing the final native fixture, its
+32 consistency checks plus the 26 new layout/input checks pass again.
+Those R-only checks and disabled tests are not counted as real bridge evidence.
+The older coarse retrospective regression now compares each peel's own
+terminal year (31/30), rather than expecting both to end at year 31, using
+the same native-reference data and full-precision starts.
+Its ten output assertions also pass against the saved actual public result;
+that check does not claim a new execution of its two-worker fitting setup.
+
+Full-precision actual outputs, complete covariance, original parameter layouts
+and diagnostics are retained in this session's
+`w3-final-retrospective-output.rds` (pointer-free, MD5
+`9e92a634d3f532b1f1830322abb81aaa`). The session also retains
+`w3-real-gate.R` (MD5 `8a42bcfce38030121aab8ddcd4ac29a0`),
+`w3-wait-final-gate.R`, `w3-core-gate.R`, `w3-verify-output.R`,
+native/per-peel snapshots, native and candidate R sampling profiles,
+`w3-final-julia-profile` and machine-readable raw/results/verification RDS.
+Direct-runner logs `w3-direct-27.log`/`28.log` are the final independent
+native captures, `30.log` is the passing real gate, `32.log` verifies
+byte reproduction and the 58 focused checks, and `35.log` verifies
+actual outputs, positive covariance, hashes and pointer-free artifacts.
+`12.log` is the separate R backend file; `34.log` demonstrates sampling
+snapshots persisted while the real workflow was still running.
+`37.log` checks the legacy output assertions against the actual saved result.
+
+R sampling starts before loading the candidate. The final driver traces
+bridge entry only to add the existing `diagnostic_file` configuration field,
+enabling live optimizer checkpoints and the existing Julia sampler's
+30-second safe-point snapshots. All starts, numerical controls, fitting
+functions and bridge evaluation remain real and unchanged. Fourteen Julia
+sampling snapshots are retained; profile writing alone took 33.218 seconds.
+The resulting complete public output and point diagnostics/covariance also
+match the initial actual execution at `1e-8`, verifying that diagnostic
+instrumentation did not alter results. These shared-host profiled runs are
+not a matched P6/final-candidate performance measurement or a cross-platform
+result. No remote CI was monitored; the migration remains incomplete.

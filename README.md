@@ -173,6 +173,12 @@ estimate, covariance and derived-report uncertainty reference. The corresponding
 two-worker regression compares the complete public profile to sequential
 execution, records the installed package path and hashes in both workers during
 real refits, and checks cleanup, invalid-prior error propagation and recovery.
+Retrospective peels shorten all observation streams, including catch, and
+time-indexed parameter/prior rows. Biological weights retain one extra year
+and static conversion data are unchanged. The full-model zero/one-year
+regression checks the resulting 49-fixed/29-random and 48-fixed/28-random
+layouts against independently fitted native references, including complete
+covariance, all 32 report-SE families, retrospective year labels and Mohn's rho.
 The saved complete 49-fixed/29-random fit passes native comparisons of estimates,
 full covariance and 32 derived-report standard-error families; this saved-fit
 check is not a fresh full-fit benchmark. A subsequent

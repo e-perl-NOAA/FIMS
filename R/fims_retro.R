@@ -19,6 +19,9 @@
 #' The first element of `years_to_remove` should typically be 0 to represent
 #' the reference model with no data removed. This allows for direct comparison
 #' of retrospective peels to the base model.
+#' Each peel shortens all observation streams, including catch, and the
+#' time-indexed parameter and prior layouts. Biological weight-at-age retains
+#' one additional year; static age-to-length conversion data are unchanged.
 #'
 #' Retrospective patterns can indicate model misspecification, time-varying
 #' processes not captured by the model, or data quality issues. Mohn's rho,
@@ -119,6 +122,12 @@ run_fims_retrospective <- function(
     cli::cli_abort("years_to_remove must have at least one value")
   }
 
+  if (!is.numeric(years_to_remove) || is.complex(years_to_remove) ||
+    anyNA(years_to_remove) || any(!is.finite(years_to_remove)) ||
+    any(years_to_remove %% 1 != 0)) {
+    cli::cli_abort("years_to_remove must contain finite integers")
+  }
+
   if (any(years_to_remove < 0)) {
     cli::cli_abort("years_to_remove must contain non-negative values")
   }
@@ -169,7 +178,7 @@ run_fims_retrospective <- function(
   )
 
   for (i in seq_along(estimates_list)) {
-    estimates_list[[i]]$retrospective_peel <- years_to_remove[i]
+    estimates_list[[i]][["retrospective_peel"]] <- years_to_remove[[i]]
   }
   estimates_df <- do.call(rbind, estimates_list)
 

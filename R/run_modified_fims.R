@@ -110,6 +110,11 @@ run_modified_pars_fims <- function(
 #' @description
 #' Function to remove a given number of years of data and run FIMS model.
 #' This function is called by run_fims_retrospective()
+#' All observation types, including catch, end at the peeled terminal year.
+#' Time-indexed parameters and their priors are shortened to the same year;
+#' unindexed parameters and priors remain unchanged. Weight-at-age retains
+#' the additional year required by the population model, and time-invariant
+#' age-to-length conversion data are retained.
 #'
 #' @param years_to_remove number of years to remove
 #' @param data full dataset used in base model run
@@ -143,6 +148,12 @@ run_modified_data_fims <- function(
   priors = NULL
 ) {
   backend <- match.arg(backend)
+  if (!is.numeric(years_to_remove) || is.complex(years_to_remove) ||
+    length(years_to_remove) != 1L || is.na(years_to_remove) ||
+    !is.finite(years_to_remove) || years_to_remove < 0 ||
+    years_to_remove %% 1 != 0) {
+    cli::cli_abort("years_to_remove must be one finite non-negative integer.")
+  }
   # check if the input is a FIMSframe object and if so, extract the data
   # this is to avoid the warning:
   # no applicable method for 'filter' applied to an object of class "FIMSFrame"
@@ -152,22 +163,34 @@ run_modified_data_fims <- function(
     data_to_use <- data
   }
 
-  # Remove years from data, but leave catch, weight_at_age,
-  # and age_to_length_conversion (if present)
+  parameters_mod <- parameters
+  priors_mod <- priors
   if (years_to_remove == 0) {
     data_mod <- data_to_use
   } else {
-    # exclude weight-at-age from the calculation of the max year of data
-    max_timing <- data_to_use |>
-      dplyr::filter(.data[["type"]] != "weight_at_age") |>
-      dplyr::pull(.data[["timing"]]) |>
-      max(na.rm = TRUE)
+    observation_years <- data_to_use |>
+      dplyr::filter(
+        !.data[["type"]] %in% c("age_to_length_conversion", "weight_at_age")
+      ) |>
+      dplyr::pull(.data[["timing"]])
+    terminal_year <- max(observation_years, na.rm = TRUE) - years_to_remove
+    if (terminal_year < min(observation_years, na.rm = TRUE)) {
+      cli::cli_abort("years_to_remove must leave at least one modeled year.")
+    }
+    if (!is.null(priors)) {
+      # Validate against the original layout before removing legitimate targets.
+      as_julia_fims_priors(priors, parameters, FIMS::FIMSFrame(data_to_use))
+      priors_mod <- priors |>
+        dplyr::filter(is.na(.data[["timing"]]) | .data[["timing"]] <= terminal_year)
+    }
     data_mod <- data_to_use |>
       dplyr::filter(
-        (.data[["type"]] %in%
-          c("catch", "age_to_length_conversion", "weight_at_age")) |
-          .data[["timing"]] <= max_timing - years_to_remove
+        .data[["type"]] == "age_to_length_conversion" | is.na(.data[["timing"]]) |
+          .data[["timing"]] <= terminal_year +
+            dplyr::if_else(.data[["type"]] == "weight_at_age", 1, 0)
       )
+    parameters_mod <- parameters |>
+      dplyr::filter(is.na(.data[["timing"]]) | .data[["timing"]] <= terminal_year)
   }
   # convert to FIMSFrame format
   data_model <- FIMS::FIMSFrame(data_mod)
@@ -178,8 +201,8 @@ run_modified_data_fims <- function(
   )
 
   # User supplies parameters from base model
-  fit <- parameters |>
-    FIMS::initialize_fims(data = data_model, backend = backend, priors = priors) |>
+  fit <- parameters_mod |>
+    FIMS::initialize_fims(data = data_model, backend = backend, priors = priors_mod) |>
     FIMS::fit_fims(optimize = TRUE)
 
   return(fit)

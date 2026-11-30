@@ -1,5 +1,12 @@
 # FIMS (development version)
 
+* Retrospective peels now shorten catch as well as other observations and
+  trim time-indexed parameters and matching priors. Previously, retained
+  catches kept the original model horizon. Peels retain the additional
+  biological weight year and static conversion data, reject invalid peel
+  counts, and validate prior targets before removing peeled rows. Real
+  full-model zero/one-year peels match independent native fits, including
+  complete covariance, 32 report-SE families and Mohn's rho.
 * The joint three-point likelihood profile now has a real two-worker regression
   against complete sequential output and the existing native reference.
   Worker instrumentation records installed-candidate provenance and real-fit

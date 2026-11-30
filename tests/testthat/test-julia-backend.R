@@ -79,6 +79,71 @@ test_that("diagnostic refit helpers forward the selected backend and priors", {
   expect_null(captured[["priors"]])
 })
 
+test_that("retrospective peels shorten observations, parameter rows and matching priors", {
+  parameters <- setup_default_parameters(FIMSFrame(data_big))
+  fishing_fleet <- parameters |>
+    dplyr::filter(.data$label == "log_Fmort", .data$estimation_type == "fixed_effects") |>
+    dplyr::pull(.data$fleet) |>
+    unique()
+  priors <- tibble::tibble(
+    module_name = c("Recruitment", "Fleet", "Fleet", "Recruitment", "Recruitment"),
+    fleet = c(NA_character_, fishing_fleet, fishing_fleet, NA_character_, NA_character_),
+    label = c("log_rzero", "log_Fmort", "log_Fmort", "log_devs", "log_devs"),
+    timing = c(NA_real_, 29, 30, 29, 30), age = NA_real_,
+    distribution = "dnorm", mean = 0, sd = 2
+  )
+  captured <- NULL
+  testthat::local_mocked_bindings(
+    initialize_fims = function(parameters, data, backend, priors) {
+      captured <<- list(parameters = parameters, data = data, backend = backend, priors = priors)
+      list()
+    },
+    fit_fims = function(input, optimize) {
+      force(input)
+      "refit"
+    },
+    .package = "FIMS"
+  )
+  expect_identical(run_modified_data_fims(1L, FIMSFrame(data_big), parameters,
+    priors = priors), "refit")
+  expect_equal(get_n_years(captured[["data"]]), 29L)
+  expect_equal(get_end_year(captured[["data"]]), 29L)
+  expected_parameters <- parameters |>
+    dplyr::filter(is.na(.data$timing) | .data$timing <= 29)
+  expect_identical(captured[["parameters"]], expected_parameters)
+  expect_identical(captured[["priors"]], priors[c(1L, 2L, 4L), ])
+  expect_identical(captured[["backend"]], "julia")
+  peeled_data <- captured[["data"]]@data
+  observations <- peeled_data |>
+    dplyr::filter(!.data$type %in% c("weight_at_age", "age_to_length_conversion"))
+  expect_equal(max(observations[["timing"]]), 29)
+  expect_equal(sum(observations[["type"]] == "catch"), 29L)
+  expect_equal(max(peeled_data[["timing"]][peeled_data[["type"]] == "weight_at_age"]), 30)
+  expect_identical(peeled_data |> dplyr::filter(.data$type == "age_to_length_conversion"),
+    data_big |> tibble::as_tibble() |>
+      dplyr::filter(.data$type == "age_to_length_conversion"))
+  expect_identical(run_modified_data_fims(0L, data_big, parameters, priors = priors), "refit")
+  expect_identical(captured[["parameters"]], parameters)
+  expect_identical(captured[["priors"]], priors)
+  expect_identical(captured[["data"]]@data, FIMSFrame(data_big)@data)
+  invalid_priors <- priors[3L, ] |> dplyr::mutate(label = "not_a_parameter")
+  expect_error(run_modified_data_fims(1L, data_big, parameters, priors = invalid_priors),
+    "must identify exactly one parameter row")
+})
+
+test_that("retrospective peels reject invalid or empty model horizons", {
+  for (years in list(NA_real_, Inf, 0.5, "1", c(0, 1), -1)) {
+    expect_error(run_modified_data_fims(years, data_big, tibble::tibble()),
+      "one finite non-negative integer")
+  }
+  for (years in list(NA_real_, Inf, c(0, 0.5), "1")) {
+    expect_error(run_fims_retrospective(years, data_big, tibble::tibble(), n_cores = 1),
+      "must contain finite integers")
+  }
+  expect_error(run_modified_data_fims(30L, data_big, tibble::tibble()),
+    "must leave at least one modeled year")
+})
+
 test_that("likelihood profiles retain the base model backend and priors", {
   parameters <- tibble::tibble(
     module_name = "Recruitment", label = "log_rzero"
@@ -3442,6 +3507,135 @@ test_that("real Julia joint profile matches sequential output in two installed w
   expect_equal(recovered, sequential, tolerance = 1e-8)
   expect_equal(future::nbrOfWorkers(), 1L)
   expect_equal(showConnections(all = TRUE), connections_before)
+})
+
+test_that("native full-model retrospective reference has shortened identifiable layouts", {
+  oracle <- readRDS(testthat::test_path("fixtures", "native-retrospective-oracle.rds"))
+  expect_null(oracle[["priors"]])
+  expect_length(oracle[["points"]], 2L)
+  for (point in oracle[["points"]]) {
+    peel <- point[["peel"]]
+    result <- point[["result"]]
+    expect_equal(point[["n_years"]], 30L - peel)
+    expect_equal(point[["terminal_year"]], 30L - peel)
+    expect_equal(as.integer(result[["counts"]]), c(49L - peel, 29L - peel))
+    expect_equal(dim(result[["covariance"]]), rep(78L - 2L * peel, 2L))
+    expect_gt(min(eigen(result[["covariance"]], symmetric = TRUE,
+      only.values = TRUE)[["values"]]), 0)
+    expect_equal(result[["optimizer"]][["convergence"]], 0L)
+    expect_lt(result[["max_gradient"]], 1e-3)
+    expect_equal(length(unique(result[["derived"]][["label"]])), 32L)
+    expect_true(all(is.finite(result[["derived"]][["uncertainty"]])))
+    parameters <- point[["parameters"]]
+    expect_true(all(parameters[["timing"]] <= 30 - peel, na.rm = TRUE))
+    expect_equal(sum(parameters[["label"]] == "log_devs"), 29L - peel)
+    expect_equal(sum(parameters[["label"]] == "log_Fmort"), 2L * (30L - peel))
+    expect_equal(sum(parameters[["label"]] == "log_M"), 12L * (30L - peel))
+    data <- point[["data"]]
+    observations <- data |>
+      dplyr::filter(!.data$type %in% c("weight_at_age", "age_to_length_conversion"))
+    expect_equal(max(observations[["timing"]]), 30 - peel)
+    expect_equal(max(data[["timing"]][data[["type"]] == "weight_at_age"]), 31 - peel)
+  }
+})
+
+test_that("real Julia full-model retrospective peels match independent native fits", {
+  skip_if(Sys.getenv("FIMS_RUN_JULIA_INTEGRATION") != "true",
+    "Set FIMS_RUN_JULIA_INTEGRATION=true to exercise the real full-model retrospective.")
+  oracle <- readRDS(testthat::test_path("fixtures", "native-retrospective-oracle.rds"))
+  captured_fits <- new.env(parent = emptyenv())
+  capture <- function(fit, peel) {
+    captured_fits[[as.character(peel)]] <- fit
+    invisible(NULL)
+  }
+  trace("run_modified_data_fims", where = asNamespace("FIMS"), print = FALSE,
+    exit = substitute(CAPTURE(returnValue(), years_to_remove), list(CAPTURE = capture)))
+  withr::defer(untrace("run_modified_data_fims", where = asNamespace("FIMS")))
+  # Capture the actual high-level refits without replacing numerical execution.
+  retro <- run_fims_retrospective(0:1, oracle[["data"]], oracle[["parameters"]],
+    n_cores = 1L, priors = oracle[["priors"]])
+  expect_identical(retro[["years_to_remove"]], 0:1)
+  expect_equal(future::nbrOfWorkers(), 1L)
+  expect_setequal(ls(captured_fits), c("0", "1"))
+  keys <- c("module_name", "fleet", "label", "year_i", "age", "length")
+  point_results <- list()
+  for (point in oracle[["points"]]) {
+    peel <- point[["peel"]]
+    fit <- captured_fits[[as.character(peel)]]
+    reference <- point[["result"]]
+    input <- get_input(fit)
+    serialized <- attr(input, "julia_input")
+    expect_identical(attr(input, "parameter_info"), point[["parameters"]])
+    expect_null(attr(input, "julia_priors"))
+    expect_equal(serialized[["data"]][["n_years"]], point[["n_years"]])
+    expect_equal(nrow(serialized[["data"]][["observed_catch"]]), point[["n_years"]])
+    expect_equal(nrow(serialized[["parameters"]][["log_M"]]), point[["n_years"]])
+    expect_equal(length(serialized[["parameters"]][["log_devs"]]), point[["n_years"]] - 1L)
+    expect_equal(as.integer(get_number_of_parameters(fit)), c(49L - peel, 29L - peel))
+    expect_equal(get_opt(fit)[["convergence"]], 0L)
+    expect_true(get_sdreport(fit)[["pdHess"]])
+    expect_lt(get_max_gradient(fit), 1e-3)
+    expect_equal(get_opt(fit)[["objective"]], reference[["marginal"]], tolerance = 1e-6)
+    expect_equal(get_report(fit)[["jnll"]], reference[["joint"]], tolerance = 1e-6)
+    estimates <- get_estimates(fit)
+    rows <- retro[["estimates"]] |>
+      dplyr::filter(.data$retrospective_peel == .env$peel) |>
+      dplyr::select(-dplyr::all_of("retrospective_peel"))
+    expect_equal(rows, estimates, tolerance = 1e-8)
+    parameters <- estimates |>
+      dplyr::filter(.data$estimation_type %in% c("fixed_effects", "random_effects"))
+    matched <- reference[["parameters"]] |>
+      dplyr::mutate(native_index = dplyr::row_number()) |>
+      dplyr::inner_join(parameters, by = keys,
+        suffix = c("_native", "_julia"), relationship = "one-to-one")
+    expect_equal(nrow(matched), 78L - 2L * peel)
+    expect_equal(nrow(matched), nrow(parameters))
+    expect_equal(unname(matched[["input"]]), matched[["starting_value"]], tolerance = 0)
+    expect_equal(matched[["estimated_julia"]], matched[["estimated_native"]], tolerance = 1e-4)
+    expect_equal(unname(matched[["uncertainty_julia"]]), unname(matched[["uncertainty_native"]]),
+      tolerance = 1e-4)
+    fit_result <- environment(get_obj(fit)[["fn"]])[["fit_result"]]
+    ids <- matched[["parameter_id"]]
+    covariance <- as.matrix(fit_result[["covariance"]])[ids, ids, drop = FALSE]
+    native_indices <- matched[["native_index"]]
+    expect_equal(unname(covariance),
+      reference[["covariance"]][native_indices, native_indices, drop = FALSE], tolerance = 1e-4)
+    derived <- reference[["derived"]] |>
+      dplyr::inner_join(estimates |> dplyr::filter(.data$estimation_type == "derived_quantity"),
+        by = keys, suffix = c("_native", "_julia"), relationship = "one-to-one")
+    expect_equal(nrow(derived), nrow(reference[["derived"]]))
+    for (label in unique(reference[["derived"]][["label"]])) {
+      family <- derived |> dplyr::filter(.data$label == .env$label)
+      expect_equal(unname(family[["estimated_julia"]]), unname(family[["estimated_native"]]),
+        tolerance = 1e-4, info = label)
+      expect_equal(unname(family[["uncertainty_julia"]]), unname(family[["uncertainty_native"]]),
+        tolerance = 1e-4, info = label)
+    }
+    components <- estimates |> dplyr::filter(.data$type == "likelihood")
+    expect_equal(sum(components[["estimated"]]), reference[["joint"]], tolerance = 1e-6)
+    expect_equal(-sum(components[["lpdf"]]), get_report(fit)[["jnll"]], tolerance = 1e-10)
+    expect_false(any(components[["label"]] == "parameter_prior"))
+    spawning <- estimates |> dplyr::filter(.data$label == "spawning_biomass")
+    expect_equal(max(spawning[["year_i"]]), 31L - peel)
+    expect_true(all(parameters[["year_i"]] <= 30L - peel, na.rm = TRUE))
+    point_results[[as.character(peel)]] <- list(
+      estimates = estimates, covariance = unname(covariance),
+      marginal = get_opt(fit)[["objective"]], joint = get_report(fit)[["jnll"]],
+      max_gradient = get_max_gradient(fit), convergence = get_opt(fit)[["convergence"]],
+      pd_hessian = get_sdreport(fit)[["pdHess"]], n_years = point[["n_years"]],
+      input_parameters = attr(input, "parameter_info"), priors = attr(input, "julia_priors"))
+  }
+  for (label in c("spawning_biomass", "expected_recruitment")) {
+    peeled <- oracle[["points"]][[2]][["result"]][["derived"]] |>
+      dplyr::filter(.data$label == .env$label) |>
+      dplyr::slice_max(.data$year_i, n = 1)
+    reference <- oracle[["points"]][[1]][["result"]][["derived"]] |>
+      dplyr::filter(.data$label == .env$label, .data$year_i == peeled[["year_i"]])
+    expected_rho <- (peeled[["estimated"]] - reference[["estimated"]]) / reference[["estimated"]]
+    expect_length(expected_rho, 1L)
+    expect_no_warning(rho <- calculate_mohns_rho(retro, label))
+    expect_equal(rho, unname(expected_rho), tolerance = 1e-4)
+  }
 })
 
 test_that("real Julia profiles and retrospective refits retain their priors", {

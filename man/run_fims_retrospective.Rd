@@ -71,6 +71,9 @@ Julia refits use separate R sessions rather than forked workers.
 The first element of \code{years_to_remove} should typically be 0 to represent
 the reference model with no data removed. This allows for direct comparison
 of retrospective peels to the base model.
+Each peel shortens all observation streams, including catch, and the
+time-indexed parameter and prior layouts. Biological weight-at-age retains
+one additional year; static age-to-length conversion data are unchanged.
 
 Retrospective patterns can indicate model misspecification, time-varying
 processes not captured by the model, or data quality issues. Mohn's rho,

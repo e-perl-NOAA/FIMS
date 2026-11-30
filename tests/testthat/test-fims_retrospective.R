@@ -19,12 +19,10 @@ testthat::skip_if(
 # clear memory
 clear()
 ## Testing how to remove one year of data and run multiple FIMS models
-# Load sample data
-data("data_big")
-# Prepare data for FIMS model
-data_4_model <- FIMSFrame(data_big)
-# Create parameters
-parameters <- setup_default_parameters(data = data_4_model)
+# Use the same data and full-precision starts as the native comparison.
+reference <- readRDS(testthat::test_path("fixtures", "native-retrospective-oracle.rds"))
+data_big <- reference[["data"]]
+parameters <- reference[["parameters"]]
 # Fit in parallel
 retro_fit <- run_fims_retrospective(
   years_to_remove = 0:1,
@@ -88,17 +86,23 @@ test_that("run_fims_retrospective() works with correct inputs", {
   )
 
   retro_ssb <- retro_fit[["estimates"]] |>
-    dplyr::filter(label == "spawning_biomass") |>
-    dplyr::select(label, year_i, estimated, retrospective_peel) |>
-    tidyr::pivot_wider(names_from = retrospective_peel, values_from = estimated) |>
-    dplyr::filter(year_i == 31) |>
-    dplyr::select(-c(1, 2)) |>
-    as.numeric()
+    dplyr::filter(.data$label == "spawning_biomass") |>
+    dplyr::group_by(.data$retrospective_peel) |>
+    dplyr::slice_max(.data$year_i, n = 1) |>
+    dplyr::ungroup() |>
+    dplyr::arrange(.data$retrospective_peel)
+  native_terminal_ssb <- purrr::map_dbl(reference[["points"]], function(point) {
+    point[["result"]][["derived"]] |>
+      dplyr::filter(.data$label == "spawning_biomass") |>
+      dplyr::slice_max(.data$year_i, n = 1) |>
+      dplyr::pull(.data$estimated)
+  })
+  expect_equal(retro_ssb[["year_i"]], c(31L, 30L))
 
   #' @description Test that fims_retrospective(x) returns y.
   expect_equal(
-    object = retro_ssb,
-    expected = c(1728.686, 1654.160),
+    object = retro_ssb[["estimated"]],
+    expected = native_terminal_ssb,
     tolerance = .1
   )
 })

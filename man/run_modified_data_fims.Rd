@@ -29,6 +29,11 @@ FIMS model fitted with years of data removed
 \description{
 Function to remove a given number of years of data and run FIMS model.
 This function is called by run_fims_retrospective()
+All observation types, including catch, end at the peeled terminal year.
+Time-indexed parameters and their priors are shortened to the same year;
+unindexed parameters and priors remain unchanged. Weight-at-age retains
+the additional year required by the population model, and time-invariant
+age-to-length conversion data are retained.
 }
 \examples{
 \dontrun{
