@@ -7,7 +7,7 @@ The migration is not complete.
 ## Contract for each "continue" request
 
 1. Read this file and select at least one ready, unchecked item by its ID.
-   Name that item before starting. The default next item is **W2**.
+   Name that item before starting. The default next item is **W3**.
 2. Complete the whole item's "Done when" criteria in that work session.
    Starting a run, collecting an intermediate snapshot, writing a proposal,
    or completing one bullet of an item is not completion.
@@ -42,7 +42,7 @@ for a continuation.
 | Full-model numerical reference | Saved full-model estimates, complete covariance, and 32 derived-report SE families pass independent native comparisons. This is not a fresh full-fit benchmark. |
 | Fresh configuration fits | Thirteen bounded two-fleet reference cases pass 1,640 real-Julia comparisons, including heterogeneous bins/coverage and missing observations, scalar/per-age proportion female, both VonBertalanffySchnute variability routes, static scalar/per-age and year-by-age AgeSpecific layouts, jointly estimated DoubleLogistic limbs, growth/selectivity/catchability/recruitment, four random effects, and fixed/random-effect priors. |
 | R compatibility | Live objectives/gradients/Hessians/reports, uncertainty adapters, conditional observation simulation, extraction, and small projection checks exist. |
-| Parallel diagnostics | Small single-fixed-effect profiles and retrospectives match between sequential and two-worker execution; current installed worker-package provenance was verified. |
+| Parallel diagnostics | Small profiles/retrospectives and the three-point joint profile match sequential/two-worker execution; installed-candidate provenance, worker-error propagation, process shutdown and recovery are verified. An upstream error-cancellation GC diagnostic is documented under W2. |
 | Joint sequential profiling | Three held recruitment levels re-estimate five nuisance fixed effects and four random effects, retaining six priors and matching independent native objectives, estimates, covariance and 32 report-SE families. |
 | Windows installation/check | A complete compiler-disabled Windows package check, default vignettes, and PDF manual have passed. A final-candidate recheck is still required below. |
 | Recent performance work | Same-mode random curvature is reused, and uncertainty solves start from fitted random modes. A warm Laplace-gradient stage improved from 3.87 to 3.53 seconds with fewer allocations. This does not establish full-fit performance parity. |
@@ -1156,12 +1156,53 @@ remain useful and must be reused.
   final-candidate performance measurement or migration completion.
   The next ready item is **W2**.
 
-- [ ] **W2 - Pass the same joint profile through two real R workers.**
+- [x] **W2 - Pass the same joint profile through two real R workers.**
   **Depends on:** W1.
   **Done when:** the complete profile output matches W1 at existing
   tolerances, both workers load the installed candidate, and worker cleanup/
   errors behave correctly. The already-passing single-fixed-effect/no-random-
   effect worker test does not close this larger reoptimization case.
+  **Completed:** `d6d640bd` adds the real installed-candidate joint-profile
+  regression and preserves its provenance, numerical and cleanup evidence.
+  No production numerical code, historical fixture or tolerance changed.
+  **Verification:** Windows, R 4.6.2, Julia 1.10.10, future 1.70.0 and
+  parallelly 1.47.0; the current package was installed from this worktree
+  into a new isolated session library, then loaded in fresh R (not pkgload).
+  `Rscript.exe --vanilla <session-files>\w2-real-gate.R`, with explicit Julia
+  selection, single-thread environment and
+  `FIMS_RUN_JULIA_INTEGRATION=true`, passes **107 assertions**, no
+  failures/errors/skips. Ten real fits cover the base, three sequential
+  points, three actual worker points and three sequential recovery points;
+  two additional real worker initializations reject a zero prior SD.
+  **Result:** all 7,215 public profile rows match fresh sequential, recovery
+  and complete saved W1 output at `1e-8`; sequential/parallel estimate and SE
+  differences are exactly zero. Native marginal discrepancies are below
+  `2.4e-9`; worker gradients are below `1.5e-10`, with valid PD uncertainty
+  and complete covariance at existing native tolerances. Actual refit
+  entry/exit records prove both distinct workers use the same installed
+  candidate path, R database and Julia source hashes as the parent. They
+  re-estimate five nuisance fixed and four random effects, retaining six
+  priors. Both success/error pools stop (all four OS processes confirmed
+  dead), the plan/connection table resets, invalid-prior errors propagate,
+  and a complete subsequent sequential profile recovers the original output.
+  **Residual upstream diagnostic:** R GC reports closing one unused
+  error-cancellation socket after the test. A FIMS-free future/furrr
+  reproduction gives the same warning on error, not success; it is retained
+  and not suppressed. No worker remains alive. This gate does not certify
+  warning-free upstream future cancellation.
+  **Evidence:** session files under
+  `.copilot\session-state\a506d76e-0b35-440b-909a-920363b92262\files` retain
+  `w2-real-profile-output.rds` (pointer-free, MD5
+  `f4923a77b282dd059eabf1609b2de975`), `w2-real-gate.R`, parent/four-worker
+  R sampling profiles, raw/results RDS and `w2-direct-7.log` (installation),
+  `9.log` (real gate), `10.log` (separate passing R backend file, seven
+  disabled opt-in skips), `18.log`/`19.log` (FIMS-free cleanup diagnosis)
+  and `20.log`/`21.log` (actual-output/hash/pointer-free checks).
+  [Design, verification and diagnostic details](../tests/testthat/fixtures/native-backend-oracle.md#installed-two-worker-joint-profile-w2)
+  are preserved with the test. New-path one-time Julia precompilation took
+  1,295 seconds; this run is not final-candidate performance evidence or a
+  cross-platform result. No remote CI was monitored; the migration remains
+  incomplete. The next ready item is **W3**.
 
 - [ ] **W3 - Complete a full-model retrospective peel.**
   **Depends on:** P3, P6.
