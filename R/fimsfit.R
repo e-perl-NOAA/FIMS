@@ -153,6 +153,15 @@ methods::setMethod("get_report", "FIMSFit", function(x) x@report)
 #' at those values, optimizing random effects conditionally when present.
 #' Its `simulate(par = par, complete = FALSE)` function draws observation data
 #' conditional on the supplied fixed effects and conditional random-effect modes.
+#' It uses R's RNG (`set.seed()`), without sampling random effects or priors.
+#' The result contains available `observed_*` arrays in serialized-data layout,
+#' preserving missing values and unused fleet length bins. Multinomial sample
+#' sizes are rounded effective row totals. With `complete = TRUE`, raw Julia
+#' report arrays at the conditioning point are included alongside the draws;
+#' those reports are not recalculated from the simulated observations.
+#' This approved conditional-observation interface intentionally differs from
+#' historical native `simulate()`, which returned deterministic reports without
+#' drawing data. Use the `report()` function for deterministic adapted reports.
 #' @export
 #' @rdname get_FIMSFit
 #' @keywords fit_fims

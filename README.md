@@ -221,6 +221,14 @@ Objective `simulate(par, complete = FALSE)` draws observations conditional on
 fixed parameters and conditional random-effect modes, using R's RNG and
 `set.seed()`. It preserves missing observations and rounds effective composition
 sample sizes to integers. It does not sample random effects or priors.
+The returned `observed_*` arrays use serialized-data dimensions, including
+unchanged padding for unused fleet length bins. `complete = TRUE` adds raw
+Julia report arrays at the conditioning point, not reports recomputed from
+the generated data. The conditional-observation contract was explicitly
+approved during W5: native public `simulate()` instead returned deterministic
+reports, consumed no RNG draws and required a full fixed/random vector.
+That legacy no-op is intentionally not reproduced; use objective `report()`
+for deterministic, native-layout reports.
 `clear()` releases shared bridge input but does not invalidate existing fits.
 Parallel diagnostics use separate R worker sessions rather than forks.
 Install the current FIMS version before running them: `pkgload::load_all()` in

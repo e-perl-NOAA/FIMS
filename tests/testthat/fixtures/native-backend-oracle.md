@@ -1200,3 +1200,132 @@ passes without diagnostic tracing. The profiled driver takes about 90 seconds
 including bridge startup, preparation, output adaptation and profiling; this
 is not matched full-fit performance evidence. No remote CI was monitored,
 and the migration remains incomplete.
+
+## Real-fit conditional observation simulation (W5)
+
+**Explicit compatibility decision:** during W5, the user selected
+"Approve the conditional-observation Julia contract". The retained interface
+draws observations using R's RNG, conditional on supplied fixed effects and
+conditionally optimized random-effect modes. It does not sample random
+effects or priors. `complete = FALSE` returns available `observed_*` arrays;
+`complete = TRUE` adds raw Julia report arrays at the conditioning point,
+not reports recalculated from the generated data. Arrays retain serialized
+year/bin/fleet dimensions and missing/padded values.
+
+This decision is not a claim that native simulation already had this behavior.
+`data-raw/generate_native_simulation_contract.R` captures the actual historical
+public API without changing sources or enabling hidden flags. Two fresh
+captures reproduce byte-for-byte; `native-simulation-contract.rds` has MD5
+`0095503ac65e825909a80079f1cb83b1`, with native DLL MD5
+`7791104ab1295dcec1725062eb5f1f0a`. The reference records input/generator/source
+hashes, R/TMB versions, default arguments, parameter lengths and report values.
+The six-fixed/four-random objective demonstrates that native `simulate()`:
+
+- consumes no RNG draws and returns identical values under distinct seeds;
+- returns deterministic reports, with no `observed_*` arrays;
+- returns the same result with `complete = TRUE`, since FIMS uses empty TMB data;
+- accepts the full ten-coordinate vector, including random modes, and rejects
+  the six-coordinate fixed-only vector with `Wrong parameter length.`;
+- responds to changed full parameters exactly like its deterministic report.
+
+The source explains the observations: density `simulate_flag` defaults to
+false, is not exposed by the public initializer, and multinomial simulation
+is commented out. There is therefore no missing public native random-effect
+sampler to port. The approved Julia observation-draw interface intentionally
+does not reproduce native's report-only no-op or full-vector calling convention.
+Use objective `report()` for deterministic, adapted report layouts.
+
+W5 fixes an actual simulation bug: padding outside a fleet's own length bins
+was treated as missing data inside the composition row, causing valid
+heterogeneous rows to be left unchanged. Length simulation now uses the
+existing `julia_fleet_length_indices()` mapping, draws only active bins and
+preserves padding. Fleets with no length coverage are skipped. The focused
+four-assertion test demonstrates two zero-variance failures before the fix
+and passes afterward, including a third fleet with no length bins.
+
+The real regression starts a fresh heterogeneous-observation fit with seven
+fixed and four random effects, fixed-effect priors, missing years, fishing
+age/length observations, survey length-only coverage and unequal 12/8 length
+bins. Normal and lognormal streams have nonzero, year-specific scales.
+Every one of 256 public simulation calls evaluates the real conditional
+objective; no numerical mocks or direct helper substitution are used.
+The checks cover array dimensions, every missing/padded element, integer
+multinomial totals, seed reproducibility and advancement, `complete`,
+invalid arguments, changed fixed effects, and unchanged stored fit state.
+
+Scalar draws are standardized on the appropriate normal/log scale. Their
+means must be within six standard errors of zero, and their variances must
+fall inside the chi-squared interval with tail probabilities `5e-7`.
+For every observed composition row, the largest-probability bin is checked
+against its binomial marginal mean and variance. Six-standard-error bounds
+use the exact binomial fourth central moment for the sample-variance standard
+error. These are distribution checks, not equality of cross-backend RNG draws.
+The changed-catchability check follows the configured normal/lognormal family
+and verifies that sampling centers move with the recomputed conditional report.
+
+**Verified result:** Windows x64, R 4.6.2/Julia 1.10.10, one Julia/BLAS
+thread. The real-fit test passes **98 assertions**, without R failures,
+errors, warnings or skips. The fit converges with marginal objective
+`238.33132686541074`, joint objective `230.53405996448038` and maximum
+absolute gradient `4.618003545536764e-9`; the independent native optimized
+objective passes its unchanged `1e-6` comparison. `get_sd = FALSE`: this
+simulation gate makes no new uncertainty claim.
+
+| Standardized scalar residuals | Count | Mean | Sample variance |
+| --- | ---: | ---: | ---: |
+| Normal | 2,048 | -0.024959986876 | 0.984882607965 |
+| Lognormal, on log scale | 1,024 | -0.000599049901 | 0.975146422549 |
+
+All 12 observed composition rows pass: maximum mean and variance discrepancies
+are 1.46410 and 2.23610 standard errors, respectively, against limits of six.
+Draw shapes are catch/index `5 x 2`, age `5 x 12 x 2`, and length
+`5 x 15 x 2`, preserving the unequal fleet coverage. Changed catchability
+also changes conditionally recomputed population states, not just draw noise.
+There are 263 real conditional-objective evaluations in total.
+
+The initial Julia curvature preconditioner reports that its starting-point
+joint curvature is not finite and positive definite; the supported outer
+L-BFGS path proceeds without that preconditioner. This warning is retained
+in stderr, not hidden by the R reporter's zero-warning count. Final convergence
+and gradient checks pass. An earlier run passed 94/95 checks; its sole failure
+was a test-only assumption that the survey index was lognormal. Correcting
+the paired comparison to respect the configured normal survey did not change
+the production sampler, reference or tolerances. The failed run is retained
+separately as `w5-first-*`.
+
+The complete R backend file separately passes **740 assertions**, with no
+failures, errors or warnings and nine explicit integration skips. That
+R-only run is not the real-fit evidence. Native contract assertions and the
+focused padding regression are included in those 740 assertions.
+The profiled real process takes 240.48 seconds, including startup; its selected
+test takes 207.25 seconds. Six Julia snapshots (start, four in-run snapshots,
+and completion) and the R profile remain available; snapshot writes take
+35.56 seconds within the elapsed time.
+These shared-host diagnostic timings are not matched performance evidence.
+
+Session `a506d76e-0b35-440b-909a-920363b92262/files` retains
+`w5-real-output.rds` (MD5 `8d853728796b11545b4830078dd7b65a`), all 256
+actual draws, original/changed conditional reports, scalar/composition metrics,
+optimizer/gradient output and the pointer-free verification record
+`w5-output-verification.rds`. Driver `w5-real-gate.R` has MD5
+`29dace58790b282966e649b70fa3441d`. Raw/results RDS, native captures,
+`w5-real-gate.Rprof`, optimizer/progress files and `w5-julia-profile`
+retain the underlying evidence. Logs `w5-direct-10.log`, `11.log`,
+`12.log`, `14.log` and `15.log` record backend regressions, the final real
+gate, focused padding checks and output verification. No remote CI was
+monitored; W5 does not close the remaining workflow/platform/release gates.
+
+Reproduce the native capture from the candidate root in fresh R with the
+preserved historical checkout:
+
+```powershell
+& 'C:\Program Files\R\R-4.6.2\bin\x64\Rscript.exe' --vanilla data-raw\generate_native_simulation_contract.R C:\benchmarks\native-oracle C:\benchmarks\native-simulation-contract-new.rds
+Get-FileHash tests\testthat\fixtures\native-simulation-contract.rds,C:\benchmarks\native-simulation-contract-new.rds -Algorithm MD5
+```
+
+The real test is
+`real fitted Julia simulations follow the approved conditional observation contract`
+in `test-julia-backend.R`, enabled by `FIMS_RUN_JULIA_INTEGRATION=true`.
+The preserved `w5-real-gate.R` driver selects that exact test and captures its
+actual outputs and profiles. Running the complete backend file with that flag
+also executes the other existing opt-in fitting/diagnostic gates.

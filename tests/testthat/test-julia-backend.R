@@ -2098,6 +2098,194 @@ test_that("Julia observation simulation preserves layouts, missingness and R see
   )
 })
 
+test_that("the native simulation contract records deterministic reports rather than draws", {
+  reference <- readRDS(testthat::test_path("fixtures", "native-simulation-contract.rds"))
+  historical <- readRDS(testthat::test_path("fixtures", "native-backend-oracle.rds"))
+  contract <- reference[["contract"]]
+  expect_identical(reference[["provenance"]][["native_dll_md5"]],
+    historical[["provenance"]][["native_dll_md5"]])
+  expect_true(all(unlist(contract[seq_len(7L)])))
+  expect_identical(contract[["formals"]], list(par = "last.par", complete = "FALSE"))
+  expect_identical(contract[["fixed_vector_error"]], "Wrong parameter length.")
+  expect_length(reference[["parameters"]], 10L)
+  expect_length(contract[["observation_fields"]], 0L)
+  expect_setequal(names(reference[["report"]]), contract[["report_fields"]])
+  expect_false(identical(reference[["report"]], reference[["changed_report"]]))
+})
+
+test_that("Julia length simulation distinguishes fleet padding from missing rows", {
+  data <- list(
+    n_lengths = 3L, lengths = c(10, 20, 30),
+    n_lengths_by_fleet = c(2L, 2L, 0L),
+    lengths_by_fleet = matrix(c(10, 20, 20, 30, NA, NA), 2),
+    observed_length_comp = array(c(3, 7, -999, -999, 4, 6, rep(-999, 3)), c(1, 3, 3))
+  )
+  report <- list(lengthcomp_proportion = array(c(0.4, 0.6, 0, 0, 0.2, 0.8, 0, 0, 0), c(1, 3, 3)))
+  withr::local_seed(56123)
+  draws <- replicate(64L, FIMS:::simulate_julia_observations(data, list(), report),
+    simplify = FALSE)
+  expect_true(all(vapply(draws, \(draw) identical(
+    as.numeric(draw[["observed_length_comp"]][c(3, 4, 7:9)]), rep(-999, 5)), logical(1))))
+  totals <- vapply(draws, \(draw) c(sum(draw[["observed_length_comp"]][1, 1:2, 1]),
+    sum(draw[["observed_length_comp"]][1, 2:3, 2])), numeric(2))
+  expect_true(all(totals == 10))
+  expect_gt(stats::var(vapply(draws, \(draw) draw[["observed_length_comp"]][1, 1, 1],
+    numeric(1))), 0)
+  expect_gt(stats::var(vapply(draws, \(draw) draw[["observed_length_comp"]][1, 2, 2],
+    numeric(1))), 0)
+})
+
+test_that("real fitted Julia simulations follow the approved conditional observation contract", {
+  skip_if(Sys.getenv("FIMS_RUN_JULIA_INTEGRATION") != "true",
+    "Set FIMS_RUN_JULIA_INTEGRATION=true to exercise real Julia simulation.")
+  reference <- readRDS(testthat::test_path("fixtures", "native-heterogeneous-observation-oracle.rds"))
+  case <- reference[["cases"]][[1]]
+  input <- initialize_fims(case[["parameters"]], FIMSFrame(case[["data"]]),
+    priors = case[["priors"]])
+  fit <- fit_fims(input, get_sd = FALSE, number_of_loops = 3L,
+    control = list(iter.max = 400L, eval.max = 1000L))
+  expect_equal(get_number_of_parameters(fit), c(fixed_effects = 7L, random_effects = 4L))
+  expect_equal(get_opt(fit)[["convergence"]], 0L)
+  expect_lt(get_max_gradient(fit), 1e-3)
+  expect_equal(get_opt(fit)[["objective"]], case[["marginal"]], tolerance = 1e-6)
+  objective <- get_obj(fit)
+  parameters <- objective[["par"]]
+  data <- attr(input, "julia_input")[["data"]]
+  config <- attr(input, "julia_model_config")
+  original_report <- get_report(fit)
+  withr::local_seed(56241)
+  seed <- .Random.seed
+  complete <- objective[["simulate"]](complete = TRUE)
+  expect_false(identical(seed, .Random.seed))
+  set.seed(56241)
+  plain <- objective[["simulate"]]()
+  expect_identical(complete[names(plain)], plain)
+  set.seed(56241)
+  expect_identical(objective[["simulate"]](parameters), plain)
+  set.seed(56242)
+  different <- objective[["simulate"]](complete = TRUE)
+  observation_names <- c("observed_catch", "observed_index",
+    "observed_age_comp", "observed_length_comp")
+  expect_setequal(names(plain), observation_names)
+  expect_false(identical(different[observation_names], plain))
+  expect_equal(different[setdiff(names(different), observation_names)],
+    complete[setdiff(names(complete), observation_names)], tolerance = 1e-8)
+  expect_equal(as.numeric(t(complete[["numbers_at_age"]])),
+    original_report[["numbers_at_age"]][[1]], tolerance = 1e-8)
+  expect_equal(complete[["index_expected_by_fleet"]][, 2],
+    original_report[["index_expected"]][[2]], tolerance = 1e-8)
+  expect_error(objective[["simulate"]](complete = NA), "TRUE or FALSE")
+  expect_error(objective[["simulate"]](rep(NA_real_, length(parameters))), "finite numeric")
+  set.seed(56301)
+  draw_count <- 256L
+  draws <- replicate(draw_count, objective[["simulate"]](), simplify = FALSE)
+  for (field in observation_names) {
+    observed <- data[[field]]
+    missing <- !is.finite(observed) | observed == -999
+    expect_true(any(missing), info = field)
+    expect_true(all(vapply(draws, \(draw) identical(dim(draw[[field]]), dim(observed)),
+      logical(1))), info = field)
+    expect_true(all(vapply(draws, \(draw) identical(as.numeric(draw[[field]][missing]),
+      as.numeric(observed[missing])), logical(1))), info = field)
+  }
+  residuals <- list(dnorm = numeric(), dlnorm = numeric())
+  for (stream in c("catch", "index")) {
+    field <- paste0("observed_", stream)
+    observed <- data[[field]]
+    expected <- complete[[paste0(stream, "_expected_by_fleet")]]
+    families <- config[[paste0(stream, "_distribution")]]
+    sigma <- config[[paste0(stream, "_sigma")]]
+    present <- which(is.finite(observed) & observed != -999)
+    for (index in present) {
+      family <- families[[index]]
+      values <- vapply(draws, \(draw) draw[[field]][[index]], numeric(1))
+      if (family == "dlnorm") {
+        expect_true(all(values > 0))
+        values <- log(values)
+        center <- log(expected[[index]])
+      } else {
+        center <- expected[[index]]
+      }
+      residuals[[family]] <- c(residuals[[family]], (values - center) / sigma[[index]])
+    }
+  }
+  for (family in names(residuals)) {
+    values <- residuals[[family]]
+    count <- length(values)
+    expect_gt(count, 500L)
+    expect_lt(abs(mean(values)), 6 / sqrt(count))
+    expect_gt(stats::var(values), stats::qchisq(5e-7, count - 1) / (count - 1))
+    expect_lt(stats::var(values), stats::qchisq(1 - 5e-7, count - 1) / (count - 1))
+  }
+  composition_metrics <- list()
+  for (stream in c("age", "length")) {
+    field <- paste0("observed_", stream, "_comp")
+    observed <- data[[field]]
+    probabilities <- complete[[paste0(stream, "comp_proportion")]]
+    checked_rows <- 0L
+    for (fleet in seq_len(dim(observed)[[3]])) {
+      bins <- if (stream == "length") FIMS:::julia_fleet_length_indices(data, fleet) else
+        seq_len(dim(observed)[[2]])
+      for (year in seq_len(dim(observed)[[1]])) {
+        counts <- observed[year, bins, fleet]
+        if (any(!is.finite(counts) | counts == -999)) next
+        checked_rows <- checked_rows + 1L
+        size <- round(sum(counts))
+        probability <- probabilities[year, bins, fleet]
+        samples <- vapply(draws, \(draw) as.numeric(draw[[field]][year, bins, fleet]),
+          numeric(length(bins)))
+        expect_true(all(samples >= 0 & samples == round(samples)))
+        expect_equal(colSums(samples), rep(size, draw_count))
+        selected <- which.max(probability)
+        probability <- probability[[selected]]
+        expected_variance <- size * probability * (1 - probability)
+        values <- samples[selected, ]
+        variance_se <- sqrt((3 * expected_variance^2 +
+          expected_variance * (1 - 6 * probability * (1 - probability)) -
+          (draw_count - 3) / (draw_count - 1) * expected_variance^2) / draw_count)
+        expect_lt(abs(mean(values) - size * probability),
+          6 * sqrt(expected_variance / draw_count))
+        expect_lt(abs(stats::var(values) - expected_variance), 6 * variance_se)
+        composition_metrics[[length(composition_metrics) + 1L]] <- list(
+          stream = stream, fleet = fleet, year = year, size = size,
+          probability = probability, mean = mean(values), variance = stats::var(values),
+          expected_variance = expected_variance, variance_se = variance_se)
+      }
+    }
+    expect_gt(checked_rows, 0L)
+  }
+  metadata <- get_estimates(fit)
+  parameter_id <- metadata |>
+    dplyr::filter(.data$label == "log_q", .data$fleet == "survey1") |>
+    dplyr::pull(.data$parameter_id)
+  slot <- match(parameter_id, which(config[["fixed_parameter_mask"]]))
+  expect_length(slot, 1L)
+  expect_false(is.na(slot))
+  changed <- parameters
+  changed[[slot]] <- changed[[slot]] + 0.2
+  changed_report <- objective[["report"]](changed)
+  set.seed(56241)
+  changed_complete <- objective[["simulate"]](changed, complete = TRUE)
+  expect_equal(changed_complete[["index_expected_by_fleet"]][, 2],
+    changed_report[["index_expected"]][[2]], tolerance = 1e-8)
+  expect_equal(changed_report[["index_expected"]][[2]][[1]] /
+    original_report[["index_expected"]][[2]][[1]], exp(0.2), tolerance = 1e-8)
+  observed <- data[["observed_index"]][, 2]
+  present <- which(is.finite(observed) & observed != -999)
+  for (year in present) {
+    transform <- if (config[["index_distribution"]][year, 2] == "dlnorm") log else identity
+    expect_equal((transform(changed_complete[["observed_index"]][year, 2]) -
+      transform(changed_complete[["index_expected_by_fleet"]][year, 2])) /
+      config[["index_sigma"]][year, 2],
+      (transform(complete[["observed_index"]][year, 2]) -
+        transform(complete[["index_expected_by_fleet"]][year, 2])) /
+        config[["index_sigma"]][year, 2], tolerance = 1e-10)
+  }
+  expect_identical(get_report(fit), original_report)
+  expect_identical(objective[["par"]], parameters)
+  clear()
+})
+
 test_that("real Julia evaluation retains the saved native deterministic oracle", {
   skip_if(Sys.getenv("FIMS_RUN_JULIA_INTEGRATION") != "true",
     "Set FIMS_RUN_JULIA_INTEGRATION=true to exercise the real Julia bridge.")

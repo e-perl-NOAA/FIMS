@@ -1,5 +1,12 @@
 # FIMS (development version)
 
+* Conditional-observation simulation now samples each fleet's actual length
+  bins instead of mistaking structural padding for a missing composition row.
+  Missing observations, padding and absent streams remain unchanged.
+  W5 explicitly approves the documented Julia simulation contract rather
+  than the historical native no-op: R-seeded observation draws conditional
+  on fixed effects and random-effect modes, without random-effect/prior
+  sampling; `complete = TRUE` also includes deterministic raw Julia reports.
 * Full-example five-year point forecasts under fishing mortalities 0.1 and 0.5
   now have reproducible independent native references and real Julia regressions.
   Both fleets, age/length streams, missing-observation likelihoods, array/year

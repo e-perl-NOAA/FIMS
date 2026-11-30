@@ -94,6 +94,15 @@ and \code{report} functions accept a fixed-effect vector and evaluate the model
 at those values, optimizing random effects conditionally when present.
 Its \code{simulate(par = par, complete = FALSE)} function draws observation data
 conditional on the supplied fixed effects and conditional random-effect modes.
+It uses R's RNG (\code{set.seed()}), without sampling random effects or priors.
+The result contains available \code{observed_*} arrays in serialized-data layout,
+preserving missing values and unused fleet length bins. Multinomial sample
+sizes are rounded effective row totals. With \code{complete = TRUE}, raw Julia
+report arrays at the conditioning point are included alongside the draws;
+those reports are not recalculated from the simulated observations.
+This approved conditional-observation interface intentionally differs from
+historical native \code{simulate()}, which returned deterministic reports without
+drawing data. Use the \code{report()} function for deterministic adapted reports.
 
 \code{\link[=get_opt]{get_opt()}} returns a summary of Julia's LBFGS optimization with \code{par},
 \code{objective}, \code{convergence}, and \code{message} fields. A zero convergence code

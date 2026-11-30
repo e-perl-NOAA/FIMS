@@ -41,16 +41,24 @@ simulate_julia_observations <- function(data, config, report, complete = FALSE) 
     probabilities <- array(probability_values, dim = dim(observed))
     values <- observed
     for (fleet in seq_len(dim(observed)[[3]])) {
+      bins <- if (stream == "length" && !is.null(data[["lengths_by_fleet"]])) {
+        julia_fleet_length_indices(data, fleet)
+      } else {
+        seq_len(dim(observed)[[2]])
+      }
+      if (length(bins) == 0L) {
+        next
+      }
       for (year in seq_len(dim(observed)[[1]])) {
-        counts <- observed[year, , fleet]
+        counts <- observed[year, bins, fleet]
         if (any(!is.finite(counts) | counts == -999)) {
           next
         }
         # Likelihoods allow fractional effective counts; simulations require an
         # integer sample size and round the row total, as R's rmultinom does.
-        values[year, , fleet] <- as.numeric(stats::rmultinom(
+        values[year, bins, fleet] <- as.numeric(stats::rmultinom(
           1L,
-          size = round(sum(counts)), prob = probabilities[year, , fleet]
+          size = round(sum(counts)), prob = probabilities[year, bins, fleet]
         ))
       }
     }
