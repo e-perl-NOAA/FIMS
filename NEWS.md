@@ -1,5 +1,8 @@
 # FIMS (development version)
 
+* Mixed fleet selectivity now retains scalar logistic and double-logistic
+  parameter estimates, serialized parameter IDs and standard errors when other
+  fleets use different selectivity models.
 * Conditional-observation simulation now samples each fleet's actual length
   bins instead of mistaking structural padding for a missing composition row.
   Missing observations, padding and absent streams remain unchanged.

@@ -782,6 +782,34 @@ test_that("Julia backend serializes AgeSpecific selectivity by fleet and age", {
   )
 })
 
+test_that("Julia estimates retain scalar selectivity rows in mixed fleet models", {
+  parameter_info <- tibble::tibble(
+    module_name = "Selectivity",
+    fleet = c(rep("fleet1", 2), rep("survey1", 2), rep("fleet2", 4)),
+    label = c("inflection_point", "slope", rep("logit_sel_at_age", 2),
+      "inflection_point_asc", "slope_asc", "inflection_point_desc", "slope_desc"),
+    timing = NA_integer_, age = c(NA, NA, 1, 2, rep(NA, 4)),
+    value = 0, estimation_type = "fixed_effects"
+  )
+  estimates <- list(
+    inflection_point = c(1.1, 0, 0), slope = c(2.2, 0, 0),
+    inflection_point_asc = c(0, 0, 3.3), slope_asc = c(0, 0, 4.4),
+    inflection_point_desc = c(0, 0, 5.5), slope_desc = c(0, 0, 6.6),
+    logit_sel_at_age = c(-0.5, 0.5)
+  )
+  rows <- FIMS:::flatten_julia_parameter_rows(parameter_info, estimates,
+    purrr::map(estimates, \(values) seq_along(values) / 100))
+  expected <- tibble::tibble(
+    label = c("inflection_point", "slope", "inflection_point_asc", "slope_asc",
+      "inflection_point_desc", "slope_desc", "logit_sel_at_age", "logit_sel_at_age"),
+    fleet = c("fleet1", "fleet1", rep("fleet2", 4), "survey1", "survey1"),
+    estimated = c(1.1, 2.2, 3.3, 4.4, 5.5, 6.6, -0.5, 0.5),
+    uncertainty = c(0.01, 0.01, rep(0.03, 4), 0.01, 0.02),
+    parameter_id = c(1L, 4L, 9L, 12L, 15L, 18L, 19L, 20L)
+  )
+  expect_equal(dplyr::select(rows, dplyr::all_of(names(expected))), expected)
+})
+
 test_that("Julia backend serializes scalar and year-specific AgeSpecific layouts", {
   data <- FIMS::FIMSFrame(data_big)
   fleet_names <- FIMS:::get_fleets(data)

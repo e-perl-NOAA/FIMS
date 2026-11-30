@@ -655,6 +655,7 @@ flatten_julia_parameter_rows <- function(parameter_info, estimates, standard_err
     return(tibble::tibble())
   }
   parameter_offsets <- cumsum(lengths(estimates)) - lengths(estimates)
+  serialized_fleets <- unique(parameter_info[["fleet"]][!is.na(parameter_info[["fleet"]])])
 
   purrr::map_dfr(mapped_labels, function(label_name) {
     rows <- parameter_info |>
@@ -706,6 +707,16 @@ flatten_julia_parameter_rows <- function(parameter_info, estimates, standard_err
       }
       values
     }), use.names = FALSE)
+    if (label_name %in% c(
+      "inflection_point", "slope", "inflection_point_asc", "slope_asc",
+      "inflection_point_desc", "slope_desc"
+    )) {
+      # Scalar selectivity vectors retain unused slots for other fleet models.
+      fleet_indices <- match(rows[["fleet"]], serialized_fleets)
+      parameter_indices <- parameter_indices[fleet_indices]
+      estimate_values <- estimate_values[fleet_indices]
+      se_values <- se_values[fleet_indices]
+    }
     if (identical(label_name, "log_M") && length(component_names) == 1L &&
       is.matrix(estimates[[component_names[[1]]]])) {
       estimate_values <- as.numeric(t(estimates[[component_names[[1]]]]))
