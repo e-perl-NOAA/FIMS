@@ -7,7 +7,7 @@ The migration is not complete.
 ## Contract for each "continue" request
 
 1. Read this file and select at least one ready, unchecked item by its ID.
-   Name that item before starting. The default next item is **W5**.
+   Name that item before starting. The default next item is **W6**.
 2. Complete the whole item's "Done when" criteria in that work session.
    Starting a run, collecting an intermediate snapshot, writing a proposal,
    or completing one bullet of an item is not completion.
@@ -46,6 +46,7 @@ for a continuation.
 | Joint sequential profiling | Three held recruitment levels re-estimate five nuisance fixed effects and four random effects, retaining six priors and matching independent native objectives, estimates, covariance and 32 report-SE families. |
 | Full-model retrospective | Real sequential zero/one-year peels use 49-fixed/29-random and 48-fixed/28-random layouts and match independent native fits, complete covariance, 32 report-SE families and Mohn's rho. |
 | Full-example point forecasts | Five forecast years under fishing mortalities 0.1 and 0.5 match independent native results with both fleets and age/length streams; missing-observation likelihoods, dimensions and scenario direction pass. Historical fitted values/modes are held without refitting or projection uncertainty. |
+| Real-fit simulation | Fresh seven-fixed/four-random conditional observation draws pass normal/lognormal and multinomial distribution checks, heterogeneous padding/missingness, changed fixed effects, `complete` and R-seed checks. The user explicitly approved this API instead of historical native's deterministic report-only simulation. |
 | Windows installation/check | A complete compiler-disabled Windows package check, default vignettes, and PDF manual have passed. A final-candidate recheck is still required below. |
 | Recent performance work | Same-mode random curvature is reused, and uncertainty solves start from fitted random modes. A warm Laplace-gradient stage improved from 3.87 to 3.53 seconds with fewer allocations. This does not establish full-fit performance parity. |
 
@@ -1299,7 +1300,7 @@ remain useful and must be reused.
   No remote CI was monitored; the migration remains incomplete.
   The next ready item is **W5**.
 
-- [ ] **W5 - Close the real-fit simulation compatibility gate.**
+- [x] **W5 - Close the real-fit simulation compatibility gate.**
   **Depends on:** none.
   **Done when:** compare the historical public simulation contract with the
   implemented conditional-observation contract, then add real-fit regressions
@@ -1310,6 +1311,52 @@ remain useful and must be reused.
   random effects or other unsupported behavior, implement it or obtain an
   explicit user-approved compatibility decision; documentation alone cannot
   silently waive it.
+
+  **Completion record:** 2026-11-30; implementation commit `3e3f3ac9`.
+  Two fresh historical native public-objective captures reproduce byte-for-byte:
+  `tests/testthat/fixtures/native-simulation-contract.rds`, MD5
+  `0095503ac65e825909a80079f1cb83b1`. Native simulation consumes no RNG draws,
+  returns deterministic reports even with `complete = TRUE`, requires the full
+  fixed/random vector and has no enabled public observation/random-effect
+  sampler. The user explicitly selected **"Approve the conditional-observation
+  Julia contract"**, retaining fixed-only arguments, conditional random modes,
+  observation-only default output and raw deterministic reports with `complete`.
+  Random effects and priors are not sampled. This is an approved compatibility
+  difference, not a claim that native already drew observations.
+
+  **Fix and verification:** length composition simulation now restricts draws
+  and missingness checks to each fleet's actual bins, preserving structural
+  padding and skipping fleets without length coverage. The focused regression
+  shows two variance failures before the fix and four passing assertions after
+  it, including a zero-bin fleet. Windows x64, R 4.6.2/Julia 1.10.10,
+  single-thread execution passes **98 real-fit assertions** on a fresh
+  seven-fixed/four-random heterogeneous fit and 256 public simulation calls.
+  Normal/lognormal standardized moments, all 12 observed multinomial rows,
+  missingness, dimensions, R seeds, changed fixed effects, `complete`,
+  invalid arguments and stored-state preservation pass. Marginal/joint
+  objectives are `238.33132686541074`/`230.53405996448038`, maximum absolute
+  gradient `4.618003545536764e-9`; the independent native optimized objective
+  passes its unchanged `1e-6` comparison. No uncertainty was requested.
+  Julia logs its supported initial-curvature preconditioner fallback; final
+  convergence succeeds. The complete R backend file separately passes **740**
+  assertions, no failures/errors/warnings and nine explicit integration skips;
+  that R-only run is not the real-fit evidence.
+
+  **Evidence:** enable `FIMS_RUN_JULIA_INTEGRATION=true` for the real simulation
+  test in `test-julia-backend.R`; the preserved `w5-real-gate.R` selects its exact
+  title. Session `a506d76e-0b35-440b-909a-920363b92262/files` retains pointer-free
+  `w5-real-output.rds` (MD5 `8d853728796b11545b4830078dd7b65a`), actual
+  driver/raw/results/verification RDS, native captures, R profiles, live
+  progress and six Julia snapshots including four in-run snapshots.
+  Logs `w5-direct-10.log`/`11.log`/`12.log` record the backend, real-fit and
+  focused padding gates; `14.log`/`15.log`/`18.log` record output/provenance
+  verification. The first run's test-only survey-distribution assumption and
+  retained failed artifacts are documented, without changing tolerances.
+  [Contract, statistical design, commands and evidence](../tests/testthat/fixtures/native-backend-oracle.md#real-fit-conditional-observation-simulation-w5)
+  distinguish the approved API from historical native behavior and the
+  240.48-second profiled diagnostic run from matched performance evidence.
+  No remote CI was monitored; the migration remains incomplete.
+  The next ready item is **W6**.
 
 - [ ] **W6 - Execute all opt-in fitting chunks in `fims-demo.Rmd`.**
   **Depends on:** P6.
