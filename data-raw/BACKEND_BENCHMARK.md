@@ -994,3 +994,136 @@ was not an isolated timing host. P2 and P3 ran on different dates, not in
 interleaved pairs. The instrumented cold result therefore demonstrates a
 serious measurement/performance problem, not an unbiased cold/warm speed
 ratio or a prediction of the unmeasured warm distribution.
+
+## W6: opt-in introductory vignette execution
+
+The introductory `fims-demo.Rmd` slow path runs five fresh sensitivity fits:
+survey selectivity slope starts of 2.5 and 1, mixed Logistic/AgeSpecific
+selectivity, age-only observations, and length-only observations. Each uses
+the vignette's unmodified `fit_fims()` defaults, including three restarts,
+controls 10000/10000, and parameter/report uncertainty. The main illustrative
+`fit`, `fit-diagnostics` and `fit-output` chunks intentionally remain
+`eval = FALSE`; their existing saved-example replacements are distinct from
+these five opt-in fits.
+
+Reproduce the actual tutorial execution with the candidate source loaded:
+
+```r
+Sys.setenv(FIMS_RUN_SLOW_VIGNETTES = "true")
+pkgload::load_all(compile = FALSE, quiet = TRUE, helpers = FALSE)
+rmarkdown::render("vignettes/fims-demo.Rmd", output_dir = tempdir())
+```
+
+Use an explicit Julia executable and an available Pandoc, as with the package
+vignette checks. The measured Windows execution uses R 4.6.2, Julia 1.10.10,
+Pandoc 3.13 and one Julia/BLAS thread. Session driver `w6-demo-gate.R`
+renders the real document, not extracted/replaced fit calls. Traces only add
+optimizer diagnostic files and per-fit R/Julia profiling. Live sampling
+snapshots are written at optimizer safe points; formatting time stays inside
+the recorded elapsed times. Chunk progress, raw input/configuration/results
+and verified public outputs are retained separately for each fit.
+
+W6 exposed a real output-adapter bug in the mixed selectivity example.
+Scalar Logistic/DoubleLogistic vectors retain a slot for every serialized
+fleet, including unused models. The R adapter previously discarded a whole
+parameter label when its full vector was longer than the applicable metadata
+rows. Thus the original AgeSpecific tutorial fit estimated 49 fixed and
+29 random effects, but its extraction omitted the fishery's two Logistic
+parameters. The correction selects the proper fleet slots for values,
+standard errors and parameter IDs, after metadata are ordered by serialized
+data fleets. It does not change model serialization, objectives, optimization
+or numerical covariance.
+
+A focused three-fleet regression covers all six scalar Logistic/DoubleLogistic
+labels alongside AgeSpecific parameters, including non-alphabetical fleet
+order. It fails before the fix (only two of eight rows returned) and passes
+afterward with the expected values, standard errors and parameter IDs.
+The complete R backend file passes 741 assertions, no failures/errors/warnings
+and nine explicit integration skips. That R-only result is not the real-fit
+execution evidence.
+
+The first render failed before fitting because Pandoc was absent from the
+process environment; the existing verified Pandoc installation was selected,
+without installing dependencies. The next render retained three completed
+numerical fits and failed the mixed-model metadata count check. Both failed
+attempts remain in session artifacts `w6-demo-01`/`02`; neither is accepted
+as completion. The corrected candidate's `w6-demo-03` render verified the
+fresh high/low-slope, mixed AgeSpecific and age-only fits. During length-only
+optimization it stopped with an explicit Windows permission-denied error
+appending `optimizer.progress`, before returning a fit. The failed run lasted
+1660.742 seconds; its unfinished length-only optimization is not a successful
+fit or an observed numerical convergence failure.
+
+An R monitor had read that actively written diagnostic file shortly before
+the error. A file-sharing race is suspected, not established. The unchanged
+length-only and final biomass chunks are retried in `w6-demo-04`, without
+concurrent R reads of active diagnostics. Original setup/parameter chunks
+reconstruct the same fresh inputs; the four already verified candidate fits
+are retained. This is incremental execution of the original chunks across
+03/04, not a successful single-process full-document render. No vignette
+chunk, optimizer control, initial value or tolerance was changed to recover.
+
+### Verified candidate results
+
+Implementation commit `030acfd2` corrects extraction. The unchanged numerical
+candidate passes all five actual fits, including requested uncertainty:
+
+| Fresh fit | Marginal NLL | Joint NLL | Maximum absolute gradient | Numerical wall seconds | Derived rows / families | Julia snapshots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High slope | 3231.259944483936 | 3164.836370949005 | 3.70e-9 | 178.03 | 13,122 / 33 | 7 |
+| Low slope | 3231.259944498232 | 3164.836370949011 | 2.26e-9 | 172.80 | 13,122 / 33 | 7 |
+| Mixed AgeSpecific | 3231.298319750853 | 3164.881322619688 | 5.00e-9 | 169.56 | 13,122 / 33 | 7 |
+| Age only | 1627.767037186006 | 1564.085290074263 | 5.50e-10 | 81.53 | 7,602 / 29 | 4 |
+| Length only | 1568.326847801196 | 1518.626433091111 | 9.85e-9 | 1755.97 | 13,122 / 33 | 57 |
+
+Every fit reports convergence zero, 49 fixed/29 random effects and all 78
+unique active parameter rows. All estimated values and parameter standard
+errors are finite, with positive parameter SEs; the complete active 78-by-78
+covariance is symmetric, finite and positive definite by Cholesky. All
+available derived values/SEs are finite with nonnegative SEs, and public
+fixed/random/report `sdreport` summaries have valid dimensions and values.
+Constants intentionally have no estimated SE. Age-only removes both
+length-composition and age-to-length-conversion inputs; length-only removes
+age-composition observations while retaining the model's age-based outputs.
+
+The two slope starts converge to the same marginal objective within `1e-6`
+and the same survey slope within `1e-4` (both about 1.9959859053). The
+AgeSpecific extraction contains all 12 survey logits, including two estimated
+values and ten unchanged constants, together with the previously missing
+fishery Logistic rows. Six valid PNGs are verified. The final original
+biomass plotting chunk uses the actual age-only/length-only fits; its two
+curves and uncertainty bands were also inspected visually. The other five
+figures are the document's ordinary data/saved-example plots, not additional
+fresh-fit evidence.
+
+The length-only fit is substantially slower: 29.27 minutes, with 57.81 seconds
+of snapshot formatting/writes included. Across the accepted five fits there
+are 82 snapshots, 72 taken in-run; the others mark start/completion.
+These are real safe-point sampling profiles, not fabricated timing labels.
+The resume driver takes 1786.73 seconds including setup, validation and
+plotting; that is **not** a five-fit total. Timings include JIT and diagnostic
+overhead on a shared workstation, and the R-only backend test run overlapped
+part of the first two fits. These are execution/profile observations, not a
+matched native speed comparison or a full-fit performance-parity claim.
+
+### Retained evidence
+
+The portable, pointer-free and machine-path-free
+[`verification.rds`](benchmarks/demo-vignette-2026-11-30/verification.rds)
+(MD5 `090a262ed1098390cdab34ceeb8b5705`) contains actual public estimates,
+reports, gradients, covariance and uncertainty summaries for all five fits,
+source/driver/implementation hashes, per-fit 03/04 provenance, timings,
+profile counts and six figure hashes. It explicitly records incremental
+completion, not a passing full-document render. It is Julia workflow
+evidence, not a replacement historical native oracle.
+
+Session `a506d76e-0b35-440b-909a-920363b92262/files` retains
+`w6-demo-gate.R`, `w6-resume-length.R`, `w6-verify-demo.R`, failed attempts
+01/02/03, the accepted per-fit raw inputs/configuration/results, verified
+public outputs, R profiles, optimizer progress, numbered Julia snapshots
+and generated figures in 03/04. `w6-direct-17.log` records successful
+length/plot execution and `w6-direct-24.log` records all-five numerical,
+data-selection, profile, PNG-signature and portable-export checks. Resume
+R warnings are empty; this is not a blanket claim about every captured
+message in preceding attempts. The original source vignette is unchanged.
+No remote CI was monitored; the overall migration remains incomplete.

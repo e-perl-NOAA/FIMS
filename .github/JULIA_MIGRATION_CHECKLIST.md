@@ -7,7 +7,7 @@ The migration is not complete.
 ## Contract for each "continue" request
 
 1. Read this file and select at least one ready, unchecked item by its ID.
-   Name that item before starting. The default next item is **W6**.
+   Name that item before starting. The default next item is **W7**.
 2. Complete the whole item's "Done when" criteria in that work session.
    Starting a run, collecting an intermediate snapshot, writing a proposal,
    or completing one bullet of an item is not completion.
@@ -1358,12 +1358,56 @@ remain useful and must be reused.
   No remote CI was monitored; the migration remains incomplete.
   The next ready item is **W6**.
 
-- [ ] **W6 - Execute all opt-in fitting chunks in `fims-demo.Rmd`.**
+- [x] **W6 - Execute all opt-in fitting chunks in `fims-demo.Rmd`.**
   **Depends on:** P6.
   **Done when:** with `FIMS_RUN_SLOW_VIGNETTES=true`, execute the initial-value,
   AgeSpecific, age-only, and length-only refits on the candidate. Verify fits,
   uncertainty where requested, output extraction, and figures; fix errors
   instead of disabling chunks. Retain per-fit progress/profile evidence.
+
+  **Completed:** 2026-11-30, implementation `030acfd2` and this evidence commit.
+  Actual opt-in execution verifies all five fresh high/low-slope,
+  mixed Logistic/AgeSpecific, age-only and length-only fits with the original
+  defaults and requested uncertainty. Each has 49 fixed/29 random effects,
+  convergence zero, all 78 unique active parameter rows, maximum gradient
+  below `1e-8`, positive finite parameter SEs, positive-definite full active
+  covariance and finite derived-report SEs. There are 13,122 derived rows
+  across 33 families per full/length-only fit and 7,602 across 29 for
+  age-only. High/low starts recover the same solution; all 12 AgeSpecific
+  logits, including ten unchanged constants, are extracted correctly.
+  Six PNGs and the actual age/length biomass curves/bands are verified.
+
+  The mixed-selectivity fit exposed scalar parameter vectors being dropped
+  when unused fleet slots outnumbered applicable metadata rows. The R adapter
+  now selects values, SEs and parameter IDs by serialized fleet slot.
+  A three-fleet Logistic/AgeSpecific/DoubleLogistic regression fails before
+  the fix and passes after it; the full R backend file passes 741 assertions
+  with nine explicit integration skips. That R-only result is distinct from
+  the real vignette fits.
+
+  **Execution/evidence:** R 4.6.2, Julia 1.10.10, Pandoc 3.13, one Julia/BLAS
+  thread; set `FIMS_RUN_SLOW_VIGNETTES=true`, load the candidate and render
+  `vignettes/fims-demo.Rmd`. The corrected render 03 completed four verified
+  fits, then an explicit diagnostic-file write-permission error interrupted
+  length-only before it returned. Resume 04 reruns that unchanged original
+  chunk fresh and executes the original final plotting chunk using actual
+  fitted objects. This completes the chunks across 03/04, **not one successful
+  full-document render**. No chunks, controls, starts or tolerances changed.
+  Earlier missing-Pandoc/metadata failures and interrupted work are retained,
+  not counted as successful fits.
+
+  [Commands, per-fit results and limitations](../data-raw/BACKEND_BENCHMARK.md#w6-opt-in-introductory-vignette-execution)
+  accompany portable actual-output
+  [verification.rds](../data-raw/benchmarks/demo-vignette-2026-11-30/verification.rds)
+  (MD5 `090a262ed1098390cdab34ceeb8b5705`). Session
+  `a506d76e-0b35-440b-909a-920363b92262/files` retains the drivers, raw and
+  verified fits, R profiles, optimizer progress and 82 Julia snapshots,
+  including 72 in-run snapshots. Logs `w6-direct-17.log` and
+  `w6-direct-24.log` record final chunk execution and all-five verification.
+  Numerical wall times are 178.03/172.80/169.56/81.53/1755.97 seconds;
+  the length-only cost and profiling overhead are documented, not presented
+  as matched native performance. No remote CI was monitored; the migration
+  remains incomplete. The next ready item is **W7**.
 
 - [ ] **W7 - Execute the opt-in parametric-growth tutorial.**
   **Depends on:** N6, P6.
