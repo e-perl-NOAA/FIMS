@@ -1421,3 +1421,137 @@ testset counts and explicit opt-in skips. These validation times are
 separate from the warm tutorial workload, not hidden within its runtime.
 No remote CI was monitored; W7 completion does not complete the migration
 or establish matched native performance.
+
+## W8: actual diagnostics tutorial, 2026-12-01
+
+The opt-in `vignettes/fims-diagnostics.Rmd` workload passes with real
+R-to-Julia execution on Windows, R 4.6.2 and Julia 1.10.10. This is
+**incremental execution across two processes**, not one uninterrupted
+numerical render. All original fitting calls were executed with
+`FIMS_RUN_SLOW_VIGNETTES=true`: the default full-data model, three
+`log_rzero` profile points at fitted value plus `c(-1, 0, 1)`, and the
+complete sequential `years_to_remove = 0:2` retrospective. Original
+starts, estimation masks, fixed values, three optimizer restarts,
+10000 iteration/evaluation controls, requested SEs and `n_cores = 1`
+were retained. No numerical source or tolerance was changed.
+
+The executed source revision is `2a862a328589559ccf87106bf592a7a39b219098`.
+Run `w8-diagnostics-02` completed the base and three profile fits.
+Its first retrospective fit was deliberately interrupted before the
+90-minute process-wrapper deadline; that unfinished fit is not counted.
+Run `w8-diagnostics-03` reused the four actual saved raw/public fits,
+reconstructed their profile table using the high-level function's binding
+logic, and proved freshly created serialized default inputs identical to
+the original base inputs. It then executed the original **entire**
+`run_fims_retrospective()` call afresh, Mohn's rho, plotting, final
+extraction/table and cleanup chunks. Only the already-completed base/profile
+chunks were skipped in that second process. No retrospective fit was
+replaced with the base fit or a native fixture.
+
+| Actual fit | Marginal NLL | Joint NLL | Max reported fixed gradient | Fixed/random | Fit seconds | Julia snapshots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base | 3231.287353718998 | 3164.863389792598 | 7.55e-9 | 49/29 | 1192.90 | 37 |
+| Profile minus one | 3261.311120181999 | 3195.248461196096 | 4.58e-9 | 48/29 | 446.25 | 16 |
+| Profile center | 3231.287353721745 | 3164.863389792587 | 7.38e-9 | 48/29 | 884.80 | 29 |
+| Profile plus one | 3257.337019493756 | 3191.184977212641 | 8.58e-9 | 48/29 | 944.42 | 32 |
+| Retrospective 0 | 3231.287353718998 | 3164.863389792598 | 7.55e-9 | 49/29 | 758.31 | 25 |
+| Retrospective 1 | 3127.771591170314 | 3063.700165209935 | 2.38e-9 | 48/28 | 508.88 | 18 |
+| Retrospective 2 | 3028.547762315618 | 2967.143092586562 | 9.42e-9 | 47/27 | 666.41 | 23 |
+
+All seven public optimizer statuses and backend fixed/random convergence
+flags pass. Complete active covariance matrices are finite, symmetric and
+Cholesky-positive-definite; active parameter SEs are positive, and requested
+report values/SEs are finite with nonnegative SEs. The reported gradient
+vector contains marginal fixed gradients and zero-padded random slots;
+it is not an independent random-effect score check. Joint likelihood
+component sums agree with reported `jnll`, separately from the marginal
+optimizer objective.
+
+The profile holds the three requested parameter values exactly while
+genuinely re-estimating nuisance parameters (maximum endpoint change
+`1.790810550631027`). Its center marginal objective agrees with the base
+within `1e-6`. Reference/zero-peel public outputs agree within `1e-8`.
+Retrospective observation layouts contain 30/29/28 years, while spawning
+biomass contains the complete 31/30/29-year population trajectories;
+wide-table missingness occurs only after each peel's terminal year.
+The spawning-biomass Mohn's rho is `-0.066138634171889`, independently
+reconstructed as the mean of `-0.06119770076594306` and
+`-0.07107956757783496`.
+
+All three actual PNGs pass signature/hash and plot-build/data checks and
+were visually inspected: default/custom profile themes and spawning biomass
+with reference plus two peels and uncertainty bands. Figure MD5s are
+`3b544070db4cd1704a80452dbb29eb67`,
+`8546a2b54022d5a69d0045760c3b4d01` and
+`e0d1734b352f8c16b5689121ea365f24`, respectively.
+Tutorial prose now correctly describes three points, separately centered
+joint log-likelihood curves rather than the marginal optimizer objective,
+recruitment-process dominance without overstating observation support, and
+the actual `stockplotr::plot_spawning_biomass()` function.
+All **12 executable R chunk expressions and chunk headers are identical**
+to the executed revision. Original/corrected working-copy Rmd MD5s are
+`95e610802fef1f6469322ea8ffe69d45` and
+`a7fc2b91ad4e1b30e405cfe8074a8787`.
+
+### Timing and retained diagnostics
+
+Seven accepted fit intervals sum to **5401.976 seconds (90.03 minutes)**.
+The run-02 and run-03 wrappers took 4151.331 and 2006.870 seconds,
+respectively: **102.64 minutes combined**, including the interrupted
+retrospective work. This excludes the initial instrumentation/setup attempt
+(226.539 seconds), investigation, verification and evidence curation.
+The initial attempt was stopped before an accepted fit because tracing only
+the namespace missed the separate attached `fit_fims` binding; both bindings
+were then traced. Run-03 bridge startup was 23.391 seconds and its resumed
+render took 1967.844 seconds (32.80 minutes).
+These shared-workstation observations include JIT/profiling overhead, use
+single Julia/BLAS/OMP/MKL threads, and are neither an under-30-minute result,
+a cold-start guarantee, nor matched native performance.
+
+Every accepted fit records the existing initial outer-preconditioner
+fallback. Run-03 stderr retains three Julia warnings that initial profiled
+joint curvature was not finite/positive-definite and outer L-BFGS would run
+without preconditioning. These concern the starting preconditioner, not
+the valid final covariance; no regularization or numerical settings were
+changed. Pandoc reports its `--mathjax` deprecation. Verifier plot builds
+report ignored `linetype`/`shape` labels for `"Retrospective_peel"`.
+These diagnostics are retained, not described as warning-free. The
+run-03 outer R warning list is empty; run-02's complete outer warning
+list was not recovered after the deliberate interruption.
+
+The real bridge prepared RCall 0.14.15 in its source-fingerprinted cache.
+Recorded R package versions are FIMS 0.11.0.9000, JuliaCall 0.17.6,
+rmarkdown 2.31, knitr 1.51, stockplotr 0.14.0, ggplot2 4.0.3.9000,
+future 1.70.0 and furrr 0.4.0; Pandoc is 3.13.
+
+### Portable evidence and provenance
+
+Artifacts are in
+[`benchmarks/diagnostics-vignette-2026-12-01/`](benchmarks/diagnostics-vignette-2026-12-01/):
+
+| File | MD5 | Contents |
+| --- | --- | --- |
+| `verification.rds` | `51719c4893c474484524a257aa95ecdc` | Seven public fits, complete active covariance, profile/retrospective tables, source/figure hashes, versions and timing/warning scope |
+| `profiles.rds` | `f7913d65084eec2aa5e531c3a29b63fd` | Actual per-fit Julia snapshot/compilation indices and hashes, immutable R sampling summaries and hashes |
+| `source-equivalence.rds` | `2e7548d72bc8cfd4b06c4dd82905347f` | Executable-code equivalence, complete spawning years and terminal-only table missingness |
+| `completed-progress.txt` | `288d71bc4a425eccb8a5eb5edb19d42b` | Actual combined run-02/run-03 chunk/fit progress |
+| `diagnostics.txt` | `423accc4aa46f2e1a28c208af6a5e406` | Render stderr and verifier messages with known machine paths redacted; recorded preconditioner decisions |
+
+RDS artifacts were checked recursively for pointers, environments, closures
+and machine-specific paths. Full HTML/PNGs, raw fits, R profiles, Julia
+sampling snapshots and original logs remain under session
+`a506d76e-0b35-440b-909a-920363b92262/files/w8-diagnostics-02` and
+`w8-diagnostics-03`. Session drivers are `w8-diagnostics-gate.R`,
+`w8-resume-retrospective.R`, `w8-bounded-render.R` and
+`w8-bounded-retrospective.R`; each wrapper used an explicit 5400-second
+ceiling with owned-process cleanup. Successful verification used
+`Rscript --vanilla w8-verify-diagnostics.R`, followed by
+`w8-finalize-evidence.R` and `w8-persist-diagnostics.R` for immutable profile,
+source-equivalence and diagnostic export. No fit or Hessian was recomputed
+in those evidence-only steps.
+
+This closes the actual Julia tutorial workflow, **not a new native
+numerical parity gate**. W3's historical native fixture has fixed maturity
+inflection/slope `2.25/3`, whereas this tutorial uses defaults `2/1`;
+that different model cannot establish equality here. No remote CI was
+monitored. The migration remains incomplete; W9 is the next tutorial.

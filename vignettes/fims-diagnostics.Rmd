@@ -56,7 +56,7 @@ clear()
 
 ## Likelihood profile
 
-Once we have a model that is fit, we can run a likelihood profile to see the impact of each data type on a given parameter. In this example, we will test the impact on R~0~ but any value can be tested by changing the `parameter_name` argument. *Note: The parameter name must match what it is called in the `label` column of the `parameters` tibble.* An optional input is the `module_name` the parameter is associated with. However, as long as there is only one parameter with that name, `module_name` can be left NULL. `run_fims_likelihood()` function takes a fitted FIMS model, finds the MLE estimate for the parameter being profiled over (in this case R~0~), and profiles over a vector of values based on the `min`, `max`, and `length` user inputs. In the example below, it will profile over 5 values that range from the `MLE value - 1` to the `MLE value + 1`. If you are running many models at once, it can be computationally more efficient to use multiple cores. To do this, change the `n_cores` argument to as many as you want/can use. *NOTE: If left empty, the default for `n_cores` is one less than the number of cores on your machine so this could unexpectedly use up a lot of your computing power.*
+Once we have a model that is fit, we can run a likelihood profile to see the impact of each data type on a given parameter. In this example, we will test the impact on R~0~ but any value can be tested by changing the `parameter_name` argument. *Note: The parameter name must match what it is called in the `label` column of the `parameters` tibble.* An optional input is the `module_name` the parameter is associated with. However, as long as there is only one parameter with that name, `module_name` can be left NULL. `run_fims_likelihood()` function takes a fitted FIMS model, finds the MLE estimate for the parameter being profiled over (in this case R~0~), and profiles over a vector of values based on the `min`, `max`, and `length` user inputs. In the example below, it will profile over three values that range from the `MLE value - 1` to the `MLE value + 1`. If you are running many models at once, it can be computationally more efficient to use multiple cores. To do this, change the `n_cores` argument to as many as you want/can use. *NOTE: If left empty, the default for `n_cores` is one less than the number of cores on your machine so this could unexpectedly use up a lot of your computing power.*
 
 ```{r like_profile}
 #| message: false
@@ -76,11 +76,20 @@ like_fit <- run_fims_likelihood(
 
 ### Visualize results
 
-Use `plot_likelihood()` to visualize the profile. The plot shows the change in total likelihood over the R~0~ values profiled in the solid black line and the change in likelihood for each data type in the color lines below it. This plot indicates that the R~0~ value estimated by the base model (13.9) is the value that leads to the lowest likelihood and all of the data types support this (i.e., the data do not conflict).  
+Use `plot_likelihood()` to visualize changes in the reported **joint**
+log-likelihood components and their total (black). Each curve is centered
+separately at its best value on the grid. With random recruitment deviations,
+fitting minimizes the Laplace-adjusted **marginal** negative log-likelihood;
+that marginal objective is not the black curve.
+
+Here, the grid is centered on the fitted `log_rzero`. The recruitment-process
+component drives most of the change across this coarse grid, while observation
+components are comparatively flat. The total curve alone should not be read
+as all data types providing the same degree of support.
 
 ```{r}
 #| fig.alt: >
-#|   Curved lines showing change in likelihood in total and for each data type.
+#|   Three-point total and component likelihood profiles.
 fig_likelihood_profile <- plot_likelihood(like_fit)
 print(fig_likelihood_profile)
 ```
@@ -89,7 +98,7 @@ This function creates a `ggplot` object that can be customized and added onto. T
 
 ```{r}
 #| fig.alt: >
-#|   The same curved-line plot as above but with a different ggplot theme.
+#|   The same three-point profile with a different ggplot theme.
 fig_likelihood_custom_theme <- plot_likelihood(like_fit) +
   ggplot2::theme_bw()
 print(fig_likelihood_custom_theme)
@@ -134,7 +143,7 @@ rho_sb <- calculate_mohns_rho(retro_fit, quantity = "spawning_biomass")
 
 ### Visualize the results
 
-To visualize the results of the retrospective analysis, we can use `plot_retrospective()` to display the quantity of interest. Below, we want to assess the impact on spawning biomass. The function returns a `ggplot` object, which you can customize by adding add layers as you normally would to a `ggplot`. For example, below, we specify the x and y axes labels and the legend title.
+To visualize the results of the retrospective analysis, we can use `stockplotr::plot_spawning_biomass()` to display spawning biomass. The function returns a `ggplot` object, which you can customize by adding layers as you normally would to a `ggplot`.
 
 ```{r, plot-spawning-biomass, message = FALSE, warning = FALSE}
 #| fig.alt: >

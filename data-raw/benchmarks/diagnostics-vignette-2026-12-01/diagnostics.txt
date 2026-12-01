@@ -1,0 +1,55 @@
+RUN 02 - stderr, with known machine paths redacted:
+Julia version 1.10.10 at location <user-home>\.copilot\session-state\300d521b-cf2e-4081-aceb-a376e4f9fa40\files\julia-1.10.10\julia-1.10.10\bin will be used.
+Loading setup script for JuliaCall...
+Finish loading setup script for JuliaCall.
+Tracing function "fit_julia_backend_model" in package
+"namespace:FIMS"
+Tracing function "fit_fims" in package "namespace:FIMS"
+Tracing function "fit_fims" in package "FIMS"
+[WARNING] Deprecated: --mathjax. Use --math-method=mathjax[:URL] instead.
+
+
+processing file: fims-diagnostics.Rmd
+RUN 02 - additional stdout diagnostics:
+RUN 03 - stderr, with known machine paths redacted:
+Julia version 1.10.10 at location <user-home>\.copilot\session-state\300d521b-cf2e-4081-aceb-a376e4f9fa40\files\julia-1.10.10\julia-1.10.10\bin will be used.
+Loading setup script for JuliaCall...
+Finish loading setup script for JuliaCall.
+Empirical weight-at-age rows found. Growth defaults to "EWAA".
+Tracing function "fit_julia_backend_model" in package
+"namespace:FIMS"
+Tracing function "fit_fims" in package "namespace:FIMS"
+Tracing function "fit_fims" in package "FIMS"
+[WARNING] Deprecated: --mathjax. Use --math-method=mathjax[:URL] instead.
+
+
+processing file: fims-diagnostics.Rmd
+output file: <session-files>/w8-diagnostics-03/fims-diagnostics.knit.md
+
+[WARNING] Deprecated: --mathjax. Use --math-method=mathjax[:URL] instead.
+
+Output created: <session-files>/w8-diagnostics-03/fims-diagnostics.html
+Untracing function "fit_fims" in package "namespace:FIMS"
+Untracing function "fit_fims" in package "FIMS"
+Untracing function "fit_julia_backend_model" in package
+"namespace:FIMS"
+Julia exit.
+┌ Warning: Initial profiled joint curvature is not finite and positive definite; outer L-BFGS will run without preconditioning.
+└ @ FIMSBackend <candidate>\inst\julia\FIMSBackend\src\optimizer.jl:350
+┌ Warning: Initial profiled joint curvature is not finite and positive definite; outer L-BFGS will run without preconditioning.
+└ @ FIMSBackend <candidate>\inst\julia\FIMSBackend\src\optimizer.jl:350
+┌ Warning: Initial profiled joint curvature is not finite and positive definite; outer L-BFGS will run without preconditioning.
+└ @ FIMSBackend <candidate>\inst\julia\FIMSBackend\src\optimizer.jl:350
+RUN 03 - additional stdout diagnostics:
+VERIFICATION - plot-build messages:
+Ignoring unknown labels:
+* linetype : "Retrospective_peel"
+* shape : "Retrospective_peel"
+ACCEPTED FITS - recorded initial outer preconditioner decisions:
+base outer_preconditioner:enabled=false
+profile-minus-one outer_preconditioner:enabled=false
+profile-center outer_preconditioner:enabled=false
+profile-plus-one outer_preconditioner:enabled=false
+retrospective-0 outer_preconditioner:enabled=false
+retrospective-1 outer_preconditioner:enabled=false
+retrospective-2 outer_preconditioner:enabled=false

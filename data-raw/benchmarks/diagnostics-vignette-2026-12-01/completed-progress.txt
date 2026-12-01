@@ -1,0 +1,52 @@
+RUN 02: accepted base/profile fits; deliberately interrupted retrospective.
+2026-12-01 09:43:37 loading current worktree and initializing the unmodified real bridge 
+2026-12-01 09:44:16 real bridge ready after 39.0074639320374 seconds 
+2026-12-01 09:44:16 rendering actual opt-in diagnostics tutorial without changing fit calls or inputs 
+2026-12-01 09:44:19 executing chunk unnamed-chunk-1 eval TRUE 
+2026-12-01 09:44:19 executing chunk setup eval TRUE 
+2026-12-01 09:44:19 executing chunk run_fims_model eval TRUE 
+2026-12-01 09:44:50 starting actual fit 1 fixed 49 random 29 
+2026-12-01 10:04:43 fit 1 returned after 1192.89597296715 seconds; converged TRUE objective 3231.287353719 uncertainty available 
+2026-12-01 10:04:44 actual public fit 1 passes convergence/gradient/PD uncertainty checks 
+2026-12-01 10:04:44 executing chunk like_profile eval TRUE 
+2026-12-01 10:04:51 starting actual fit 2 fixed 48 random 29 
+2026-12-01 10:12:17 fit 2 returned after 446.254164934158 seconds; converged TRUE objective 3261.311120182 uncertainty available 
+2026-12-01 10:12:19 actual public fit 2 passes convergence/gradient/PD uncertainty checks 
+2026-12-01 10:12:24 starting actual fit 3 fixed 48 random 29 
+2026-12-01 10:27:09 fit 3 returned after 884.804739952087 seconds; converged TRUE objective 3231.28735372175 uncertainty available 
+2026-12-01 10:27:11 actual public fit 3 passes convergence/gradient/PD uncertainty checks 
+2026-12-01 10:27:21 starting actual fit 4 fixed 48 random 29 
+2026-12-01 10:43:06 fit 4 returned after 944.424592971802 seconds; converged TRUE objective 3257.33701949376 uncertainty available 
+2026-12-01 10:43:08 actual public fit 4 passes convergence/gradient/PD uncertainty checks 
+2026-12-01 10:43:08 executing chunk unnamed-chunk-2 eval TRUE 
+2026-12-01 10:43:09 executing chunk unnamed-chunk-3 eval TRUE 
+2026-12-01 10:43:10 executing chunk unnamed-chunk-4 eval TRUE 
+2026-12-01 10:43:10 executing chunk retro eval TRUE 
+2026-12-01 10:43:22 starting actual fit 5 fixed 49 random 29 
+RUN 03: accepted retrospective fits and original plotting chunks.
+2026-12-01 10:55:19 loading current worktree and initializing the unmodified real bridge 
+2026-12-01 10:55:42 real bridge ready after 23.3913400173187 seconds 
+2026-12-01 10:55:47 retaining four accepted actual fits from run 02; serialized original default inputs are identical; only the already-executed base/profile chunks will be skipped 
+2026-12-01 10:55:47 rendering actual opt-in diagnostics tutorial without changing fit calls or inputs 
+2026-12-01 10:55:49 executing chunk unnamed-chunk-1 eval TRUE 
+2026-12-01 10:55:49 executing chunk setup eval TRUE 
+2026-12-01 10:55:49 executing chunk run_fims_model eval FALSE 
+2026-12-01 10:55:49 executing chunk like_profile eval FALSE 
+2026-12-01 10:55:49 executing chunk unnamed-chunk-2 eval TRUE 
+2026-12-01 10:55:50 executing chunk unnamed-chunk-3 eval TRUE 
+2026-12-01 10:55:51 executing chunk unnamed-chunk-4 eval TRUE 
+2026-12-01 10:55:51 executing chunk retro eval TRUE 
+2026-12-01 10:56:02 starting actual fit 5 fixed 49 random 29 
+2026-12-01 11:08:41 fit 5 returned after 758.307826042175 seconds; converged TRUE objective 3231.287353719 uncertainty available 
+2026-12-01 11:08:42 actual public fit 5 passes convergence/gradient/PD uncertainty checks 
+2026-12-01 11:08:48 starting actual fit 6 fixed 48 random 28 
+2026-12-01 11:17:18 fit 6 returned after 508.882196903229 seconds; converged TRUE objective 3127.77159117031 uncertainty available 
+2026-12-01 11:17:19 actual public fit 6 passes convergence/gradient/PD uncertainty checks 
+2026-12-01 11:17:24 starting actual fit 7 fixed 47 random 27 
+2026-12-01 11:28:31 fit 7 returned after 666.406277894974 seconds; converged TRUE objective 3028.54776231562 uncertainty available 
+2026-12-01 11:28:32 actual public fit 7 passes convergence/gradient/PD uncertainty checks 
+2026-12-01 11:28:32 executing chunk mohns_rho eval TRUE 
+2026-12-01 11:28:32 executing chunk plot-spawning-biomass eval TRUE 
+2026-12-01 11:28:33 executing chunk unnamed-chunk-5 eval TRUE 
+2026-12-01 11:28:33 executing chunk unnamed-chunk-6 eval TRUE 
+2026-12-01 11:28:44 actual W8 tutorial completed; render seconds 1967.84429001808 
