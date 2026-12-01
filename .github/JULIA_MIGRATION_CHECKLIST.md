@@ -7,7 +7,7 @@ The migration is not complete.
 ## Contract for each "continue" request
 
 1. Read this file and select at least one ready, unchecked item by its ID.
-   Name that item before starting. The default next item is **W7**.
+   Name that item before starting. The default next item is **W8**.
 2. Complete the whole item's "Done when" criteria in that work session.
    Starting a run, collecting an intermediate snapshot, writing a proposal,
    or completing one bullet of an item is not completion.
@@ -1409,7 +1409,7 @@ remain useful and must be reused.
   as matched native performance. No remote CI was monitored; the migration
   remains incomplete. The next ready item is **W7**.
 
-- [ ] **W7 - Execute the opt-in parametric-growth tutorial.**
+- [x] **W7 - Execute the opt-in parametric-growth tutorial.**
   **Depends on:** N6, P6.
   **Done when:** `fims-growth-vonb-schnute.Rmd` executes its real fitting path
   with `FIMS_RUN_SLOW_VIGNETTES=true`; the fit, growth/length outputs,
@@ -1429,8 +1429,34 @@ remain useful and must be reused.
   (MD5 `943a6553feb21deb438225f5ebf41abc`) and the
   [benchmark record](../data-raw/BACKEND_BENCHMARK.md#bounded-attempt-w7-remains-incomplete)
   preserve the deadline, source hashes and 292 Julia snapshot records.
-  Next work remains W7: diagnose the full example's optimization/convergence;
-  no completed render, uncertainty or figures are claimed.
+  At that point W7 remained blocked on the full example's optimization;
+  that attempt supplied no completed render, uncertainty or figures.
+
+  **Completed (2026-12-01), implementation/evidence commit `bf09ebd0`.**
+  After bounded diagnostics exposed recruitment-variance and abundance-scale
+  boundary directions, the user explicitly approved tutorial-specific fixed
+  recruitment level/log SD and logistic selectivity assumptions. All three
+  growth parameters remain estimated; the revised model has 35 fixed effects
+  and one random effect. The real opt-in render keeps the original growth
+  starts, five restarts, controls and disabled-SE fitting path. It converges
+  with maximum gradient 3.293096462186895e-9; saved-solution uncertainty has
+  positive-definite covariance, with no second optimization. All growth/bin
+  oracles and three actual figures pass verification. Julia now computes
+  mean/SD length-at-age report SEs, and R exposes their 120 uncertainty cells;
+  the existing `weight_at_age` alias still has no exposed SE.
+  The revised tutorial driver took 1568.182 seconds (26.14 minutes). A separate
+  report-SE refresh took 92.686 seconds, for 27.68 minutes of measured
+  workload, excluding additional source-change precompilation and regression
+  validation; this is not a cold-start guarantee or one timed rerun.
+  [verification.rds](../data-raw/benchmarks/growth-vignette-2026-11-30/verification.rds)
+  (MD5 `49008224e13f0a99735ca66838e74054`) and the
+  [benchmark record](../data-raw/BACKEND_BENCHMARK.md#revised-tutorial-accepted-fit-and-real-render)
+  retain numerical outputs, hashes, runtime/profiling provenance and failed
+  diagnostics. Companion profile/regression fixtures record 297 passing
+  Julia checks via `Pkg.test(; julia_args = ["--compiled-modules=no"])` and
+  a passing R backend regression file (nine real-integration groups skipped;
+  the real W7 evidence is separate). No CI was monitored. The migration
+  remains incomplete; the next ready item is **W8**.
 
 - [ ] **W8 - Execute the opt-in diagnostics tutorial.**
   **Depends on:** W1, W2, W3, P6.
