@@ -7,7 +7,7 @@ The migration is not complete.
 ## Contract for each "continue" request
 
 1. Read this file and select at least one ready, unchecked item by its ID.
-   Name that item before starting. The default next item is **W9**.
+   Name that item before starting. The default next item is **V1**.
 2. Complete the whole item's "Done when" criteria in that work session.
    Starting a run, collecting an intermediate snapshot, writing a proposal,
    or completing one bullet of an item is not completion.
@@ -1496,11 +1496,43 @@ remain useful and must be reused.
   native parity/performance claim. No CI was monitored. The migration
   remains incomplete; the next ready item is **W9**.
 
-- [ ] **W9 - Execute the opt-in projection tutorial.**
+- [x] **W9 - Execute the opt-in projection tutorial.**
   **Depends on:** W4, P6.
   **Done when:** `fims-demo-projections.Rmd` executes its real model-fit and
   forecast-plotting chunks with the opt-in flag. Verify valid fitting outputs,
   forecast dimensions, missingness, and plotted scenarios; retain the run log.
+  **Completion record:** `cc56ede7`, 2026-12-01, Windows/R 4.6.2/
+  Julia 1.10.10, real bridge with `FIMS_RUN_SLOW_VIGNETTES=true`.
+  One uninterrupted actual render executes all eight chunks, including the
+  original fresh 49-fixed/29-random extended fit, requested uncertainty and
+  original biomass plot. No starts, masks, defaults, controls, fixed values
+  or numerical sources are changed. Convergence flags pass; maximum
+  reported fixed gradient is `1.449792682059291e-9`, complete active
+  covariance is positive definite and requested report SEs are finite.
+  Forty-year observation layouts retain missing values throughout years
+  31:40, with valid weights and all 30 future F/deviation constants intact.
+  Independent R likelihood arithmetic confirms zero future observation
+  contributions while preserving the ten fixed-zero recruitment density
+  terms. Conditional forward survival/plus-group/Beverton-Holt checks
+  reproduce every projected numbers-at-age state within `1e-8`.
+  Complete population/biomass outputs and actual line/ribbon data span
+  years 1:41, including the extra terminal state. The original figure passes
+  signature/hash, build/data/SE checks and visual inspection.
+  This tutorial contains one fixed-F scenario; its bands represent extended
+  refit parameter uncertainty, not stochastic future recruitment.
+  The full wrapper takes 245.776 seconds (4.10 minutes), including startup,
+  fitting, profiling and rendering, using an existing compiled bridge cache;
+  this is not a cold-cache or matched native performance claim.
+  `Rscript --vanilla w9-verify-projections.R` and the evidence finalizer pass.
+  [verification.rds](../data-raw/benchmarks/projections-vignette-2026-12-01/verification.rds)
+  (MD5 `f35d96aa33140b72ed1dc04eea1d35c0`) and the
+  [benchmark record](../data-raw/BACKEND_BENCHMARK.md#w9-actual-projection-tutorial-2026-12-01)
+  retain actual outputs, run/diagnostic logs, profiling and source hashes.
+  Source-equivalence evidence proves all eight executable R chunks/headers
+  unchanged by prose/alt-text corrections. Pandoc's nonfatal deprecation
+  warning is retained. No CI was monitored; no new native numerical parity
+  claim is made. The migration remains incomplete; the next ready item
+  is **V1**.
 
 ## V. Platform and version compatibility
 
