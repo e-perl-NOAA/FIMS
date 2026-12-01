@@ -7,7 +7,7 @@ The migration is not complete.
 ## Contract for each "continue" request
 
 1. Read this file and select at least one ready, unchecked item by its ID.
-   Name that item before starting. The default next item is **W8**.
+   Name that item before starting. The default next item is **W9**.
 2. Complete the whole item's "Done when" criteria in that work session.
    Starting a run, collecting an intermediate snapshot, writing a proposal,
    or completing one bullet of an item is not completion.
@@ -1458,12 +1458,43 @@ remain useful and must be reused.
   the real W7 evidence is separate). No CI was monitored. The migration
   remains incomplete; the next ready item is **W8**.
 
-- [ ] **W8 - Execute the opt-in diagnostics tutorial.**
+- [x] **W8 - Execute the opt-in diagnostics tutorial.**
   **Depends on:** W1, W2, W3, P6.
   **Done when:** `fims-diagnostics.Rmd` executes its actual model fits,
   profiles, retrospectives, and plotting chunks with the opt-in flag.
   Verify extracted outputs and numerical/convergence status; rendering a
   document with the expensive chunks skipped does not count.
+  **Completion record:** `bc6bbc52`, 2026-12-01, Windows/R 4.6.2/
+  Julia 1.10.10, real bridge with `FIMS_RUN_SLOW_VIGNETTES=true`.
+  The original full-data fit, all three original profile points and the
+  complete sequential `0:2` retrospective execute successfully: seven real
+  fits with original starts, masks, defaults, controls and requested SEs.
+  All converge with maximum reported fixed gradient below `9.42e-9`,
+  positive-definite complete active covariance, positive parameter SEs
+  and finite requested report SEs. Extracted layouts/tables, nuisance
+  re-estimation, joint/marginal objective distinction, profile-center/base
+  agreement and zero-peel/base agreement pass. Independently reconstructed
+  spawning-biomass Mohn's rho is `-0.066138634171889`. All three actual
+  figures pass signature/data/build checks and visual inspection.
+  Execution was **incremental across runs 02/03**, not one uninterrupted
+  numerical render: four completed base/profile fits were retained, then
+  the entire original retrospective and plotting/extraction chunks ran.
+  An interrupted first retrospective is excluded from accepted fits.
+  Accepted fit intervals total 90.03 minutes; both wrappers total
+  102.64 minutes including interrupted work, excluding additional setup
+  and verification. This is not an under-30-minute or cold-start result.
+  `Rscript --vanilla w8-verify-diagnostics.R` and evidence finalizers pass;
+  [verification.rds](../data-raw/benchmarks/diagnostics-vignette-2026-12-01/verification.rds)
+  (MD5 `51719c4893c474484524a257aa95ecdc`) and the
+  [benchmark record](../data-raw/BACKEND_BENCHMARK.md#w8-actual-diagnostics-tutorial-2026-12-01)
+  retain full numerical output, actual progress, profiling/source hashes
+  and nonfatal diagnostics. Source-equivalence evidence proves all 12
+  executable R chunks and headers unchanged by tutorial prose corrections.
+  Initial preconditioner fallback warnings, Pandoc deprecation and
+  plot-label messages are retained; this is not warning-free execution.
+  W3's native fixture uses different fixed maturity, so this is not a new
+  native parity/performance claim. No CI was monitored. The migration
+  remains incomplete; the next ready item is **W9**.
 
 - [ ] **W9 - Execute the opt-in projection tutorial.**
   **Depends on:** W4, P6.
