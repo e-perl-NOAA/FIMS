@@ -1555,3 +1555,141 @@ numerical parity gate**. W3's historical native fixture has fixed maturity
 inflection/slope `2.25/3`, whereas this tutorial uses defaults `2/1`;
 that different model cannot establish equality here. No remote CI was
 monitored. The migration remains incomplete; W9 is the next tutorial.
+
+## W9: actual projection tutorial, 2026-12-01
+
+The original opt-in `vignettes/fims-demo-projections.Rmd` completes in
+**one uninterrupted render**, including its fresh extended-model optimization,
+requested uncertainty and original `stockplotr::plot_biomass()` chunk.
+Execution used `FIMS_RUN_SLOW_VIGNETTES=true` on Windows/R 4.6.2/
+Julia 1.10.10 at `dcd23814c545a7d152cd7a830f7b1f239ade7616`.
+All eight chunks actually execute. No cached fitted solution, substituted
+fitting function or native result replaces the tutorial fit.
+
+The tutorial's own data preparation removes length-composition and
+age-to-length inputs, supplies explicit historical starts, extends the
+modeled period from 30 to 40 years, fixes future fleet1 fishing mortality
+at `0.499675368`, and fixes ten future log recruitment deviations at zero.
+Survey fishing mortality retains its existing constant `log_Fmort = -200`.
+These are original tutorial choices, not simplifications introduced for W9.
+The original 49-fixed/29-random layout, starts, masks, fixed values,
+three-restart setting, 10000 iteration/evaluation controls and requested
+SEs are unchanged.
+
+| Quantity | Actual result |
+| --- | ---: |
+| Marginal optimizer NLL | 1624.688918866951 |
+| Joint report NLL | 1560.830656753841 |
+| Maximum reported fixed gradient | 1.449792682059291e-9 |
+| Complete active covariance dimension | 78 by 78 |
+| Smallest covariance eigenvalue | 4.982648939370787e-6 |
+| Fitted recruitment SD | 0.2714756115248858 |
+| Actual fitting interval, including profiling | 205.326807975769 seconds |
+| Julia sampling snapshots | 8 |
+
+Public optimizer convergence and backend fixed/random convergence flags
+all pass; uncertainty status is `available`. The complete active covariance
+is finite, symmetric and Cholesky-positive-definite. Active parameter SEs
+are positive; requested report values/SEs are finite with nonnegative SEs.
+The reported vector contains marginal fixed gradients and zero-padded
+random slots, not an independently checked random-effect score.
+
+### Forecast, missingness and actual plotted scenario
+
+The serialized catch/index arrays are 40 by 2 and age composition is
+40 by 12 by 2. All ten future observation years, 31:40, retain `-999`
+missingness with supplied uncertainty specifications. The absent length
+stream has zero bins, not fabricated observations. Future empirical
+weights are valid and retain the tutorial's prescribed replication.
+There are 30 constant future F/deviation rows: ten fleet1 fishing rates,
+ten survey fishing rates and ten recruitment deviations. All stay fixed
+at their requested values in the actual fit.
+
+Independent R `dlnorm()` and `dmultinom()` arithmetic reproduces observed
+catch/index/age likelihood contributions, with no future observation
+contribution. The recruitment density still includes all 39 deviations,
+including the ten constant zeros. Independent `dnorm()` arithmetic
+reproduces that process NLL; its future-zero contribution is
+`-3.849444390759293`, not an observation likelihood. The total agrees with
+joint `jnll` and the public likelihood component sum, separately from
+the marginal optimizer objective.
+
+Complete population reports contain **41 states** for 40 modeled years,
+including the extra terminal state. Independent R conditional forward
+survival, plus-group and Beverton-Holt recruitment calculations start from
+the fitted year-30 state and use the reported mortality/weight/maturity
+inputs. They reproduce all year-31:41 numbers-at-age with maximum absolute
+error `2.328306436538696e-10`; biomass and spawning-biomass sums also agree.
+This is an arithmetic check of the conditional forecast, not an independent
+native optimized-fit comparison.
+
+| Year | Total biomass | Total biomass SE | Spawning biomass | Spawning biomass SE |
+| --- | ---: | ---: | ---: | ---: |
+| 31 | 4335.352285161 | 675.374886990 | 1749.179021183 | 295.334996192 |
+| 40 | 2719.569300695 | 200.329524182 | 1011.290975586 | 77.572452057 |
+| 41 | 2664.689323476 | 194.453734938 | 988.672024578 | 74.980042501 |
+
+The original plot's actual line/ribbon data contain all 41 total-biomass
+states, including every projected year, and match the extracted estimates
+and `estimate +/- 1.96 * SE` bands. Its single input model is named `"age"`;
+this tutorial plots **one fishing scenario**, not multiple policy scenarios.
+The real PNG passes its signature/hash check, plot build, data/uncertainty
+checks and visual inspection. Its MD5 is
+`6a2c1b1360955d35eb0237b25799c1c2`.
+These are extended-fit parameter/delta-method uncertainty bands with
+future deviations fixed, not stochastic future recruitment draws.
+
+Tutorial prose and alt text now identify total rather than spawning
+biomass, the single fixed-F scenario, extra terminal state and uncertainty
+scope. Source-equivalence checks prove all **eight executable R chunks
+and chunk headers unchanged**; all other R/Julia source hashes still match
+the executed candidate. Original/corrected working-copy Rmd MD5s are
+`ea6101c73d43b64343183f80bc9b301c` and
+`23905b411466efe7cc194f29f2e191c9`.
+
+### Timing, diagnostics and portable evidence
+
+Bridge startup took 22.705 seconds, the actual render 220.810 seconds
+(3.68 minutes), and the complete direct-executable wrapper **245.776
+seconds (4.10 minutes)**. The fitting interval above includes 18.129 seconds
+of snapshot-writing overhead. The existing initial preconditioner is enabled
+for this model. These are shared-workstation measurements using an existing
+compiled bridge cache, a fresh R/Julia process and single Julia/BLAS/OMP/MKL
+threads; they are not a cold-cache guarantee or matched native performance.
+This one-fit tutorial with its own configured starts/streams is not a
+like-for-like timing comparison to W8's seven fits.
+
+The outer R warning list is empty; retained renderer stderr includes
+Pandoc's `--mathjax` deprecation. It does not contain W8's initial-curvature
+fallback warnings. Two evidence-only postprocessing issues were corrected:
+the first verifier omitted the ten survey fishing constants from its
+expected future-row count, and a tibble output column shadowed an input
+table. No numerical fit, covariance or report calculation was repeated
+or modified to correct those verifier issues.
+
+Runtime versions are FIMS 0.11.0.9000, JuliaCall 0.17.6, rmarkdown 2.31,
+knitr 1.51, stockplotr 0.14.0, ggplot2 4.0.3.9000 and Pandoc 3.13,
+using the same source-fingerprinted real bridge as W8.
+Artifacts are in
+[`benchmarks/projections-vignette-2026-12-01/`](benchmarks/projections-vignette-2026-12-01/):
+
+| File | MD5 | Contents |
+| --- | --- | --- |
+| `verification.rds` | `f35d96aa33140b72ed1dc04eea1d35c0` | Actual public fit, complete active covariance, configured parameters/data, forecast/plot tables, arithmetic checks, hashes, versions and timing |
+| `profiles.rds` | `1006ac0b1997b9e9988ea7f32600c7e9` | Actual Julia snapshot/compilation indices and hashes; immutable R sampling summaries and hash |
+| `source-equivalence.rds` | `579289e5498d542a4a9c962f11f2b548` | Executable-code equivalence, unchanged numerical sources, preconditioner decision, wrapper timing and raw-result/plot/driver hashes |
+| `completed-progress.txt` | `1832d4e2afd0600b2a300a698ecbb835` | Actual fit and all eight executed chunks, LF-normalized with trailing blanks removed |
+| `diagnostics.txt` | `144f72b85e91a066055f2e8bcad499cc` | Actual renderer stderr with known machine paths redacted |
+
+RDS exports were recursively checked for pointers, environments, closures
+and machine-specific paths. Full rendered Markdown/HTML, the original PNG,
+actual plot object, raw/public fit, R profiles, Julia sampling snapshots
+and original stdout/stderr remain in session
+`a506d76e-0b35-440b-909a-920363b92262/files/w9-projections-01`.
+Execution used `Rscript --vanilla w9-bounded-render.R`, invoking the
+instrumented original render in `w9-projections-gate.R` with a 3600-second
+ceiling and owned-process cleanup. Successful evidence commands are
+`Rscript --vanilla w9-verify-projections.R` and
+`Rscript --vanilla w9-finalize-evidence.R`.
+No remote CI was monitored. W9 is complete; the migration remains
+incomplete, with V1 the next ready checklist item.

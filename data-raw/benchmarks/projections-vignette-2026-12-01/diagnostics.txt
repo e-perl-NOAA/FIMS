@@ -1,0 +1,24 @@
+Julia version 1.10.10 at location <user-home>\.copilot\session-state\300d521b-cf2e-4081-aceb-a376e4f9fa40\files\julia-1.10.10\julia-1.10.10\bin will be used.
+Loading setup script for JuliaCall...
+Finish loading setup script for JuliaCall.
+Tracing function "fit_julia_backend_model" in package
+"namespace:FIMS"
+Tracing function "fit_fims" in package "namespace:FIMS"
+Tracing function "fit_fims" in package "FIMS"
+Tracing function "plot_biomass" in package "namespace:stockplotr"
+
+
+processing file: fims-demo-projections.Rmd
+output file: <session-files>/w9-projections-01/fims-demo-projections.knit.md
+
+[WARNING] Deprecated: --mathjax. Use --math-method=mathjax[:URL] instead.
+
+Preview created: <session-files>/w9-projections-01/fims-demo-projections.html
+
+Output created: <session-files>/w9-projections-01/fims-demo-projections.md
+Untracing function "plot_biomass" in package "namespace:stockplotr"
+Untracing function "fit_fims" in package "namespace:FIMS"
+Untracing function "fit_fims" in package "FIMS"
+Untracing function "fit_julia_backend_model" in package
+"namespace:FIMS"
+Julia exit.

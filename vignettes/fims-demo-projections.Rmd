@@ -279,9 +279,16 @@ clear()
 
 We use {stockplotr} to plot the model results. In the code below, we pass a single model to `stockplotr::plot_biomass()` but the list can contain multiple models, where the start and end year of each model that is included need not align. Thus, if we had fit the model without projections we could have plotted that here as well for comparison.
 
+This example holds future `fleet1` fishing mortality at `0.499675368` for ten
+years and fixes future log recruitment deviations at zero. It shows one
+scenario, not a comparison of alternative fishing policies. The plot displays
+**total biomass**, including the extra terminal population state beyond the
+forty modeled years. Bands show parameter uncertainty from the extended fit;
+they do not include stochastic future recruitment deviations.
+
 ```{r fit-plot-projections, eval=run_slow_vignettes}
 #| fig.alt: >
-#|   Plot of spawning biomass for projection model.
+#|   Historical and projected total biomass with parameter-uncertainty bands.
 stockplotr::plot_biomass(
   list(
     "age" = get_estimates(projection_fit) |>

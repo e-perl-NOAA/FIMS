@@ -1,0 +1,16 @@
+2026-12-01 11:38:39 loading current worktree and initializing the unmodified real bridge
+2026-12-01 11:39:01 real bridge ready after 22.7045240402222 seconds
+2026-12-01 11:39:01 rendering original opt-in projection tutorial without changing fit calls or inputs
+2026-12-01 11:39:02 executing chunk setup eval TRUE
+2026-12-01 11:39:02 executing chunk memory eval TRUE
+2026-12-01 11:39:02 executing chunk data-without-projections eval TRUE
+2026-12-01 11:39:02 executing chunk projections eval TRUE
+2026-12-01 11:39:02 executing chunk projection-data eval TRUE
+2026-12-01 11:39:03 executing chunk projection-model eval TRUE
+2026-12-01 11:39:04 executing chunk projection-fit eval TRUE
+2026-12-01 11:39:11 starting actual projection fit; years 40 fixed 49 random 29
+2026-12-01 11:42:37 projection fit returned after 205.326807975769 seconds; converged TRUE objective 1624.68891886695 uncertainty available
+2026-12-01 11:42:38 actual projection fit passes convergence/gradient/PD uncertainty checks
+2026-12-01 11:42:38 executing chunk fit-plot-projections eval TRUE
+2026-12-01 11:42:40 captured original stockplotr biomass plot
+2026-12-01 11:42:43 actual W9 tutorial completed; render seconds 220.810006141663
