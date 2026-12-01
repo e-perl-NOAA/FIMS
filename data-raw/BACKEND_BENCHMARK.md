@@ -1231,3 +1231,193 @@ full tutorial's slow optimization/convergence rather than repeating
 dependency preparation, unchanged regressions or a second full fit.
 No numerical tolerances, starts, controls, data or model masks were changed,
 and no remote CI was monitored.
+
+### Bounded fixed-recruitment-SD diagnostics
+
+The original two-year example supplies only one recruitment deviation while
+estimating both its mean and SD. A diagnostic fit drove `log_sd` to
+`-46.91739978415129`, with the deviation essentially zero. Holding the other
+fixed parameters at that diagnostic point and resolving the random mode
+gave marginal objectives 189.8186353341489 at `log_sd = 0.1`,
+187.51926742474984 at -6, and 187.5190199611227 at -46.9174.
+All those conditional solves converged. This is a fixed-other-parameters
+variance scan, not a fully reoptimized likelihood profile or an accepted fit.
+
+The user approved testing a documented fixed recruitment SD. The first
+experiments retain its original **log SD of 0.1**, meaning natural SD
+`exp(0.1) = 1.1051709180756477`, not natural SD 0.1. Only that fixed-effect
+mask bit changes: 38 fixed effects and one random effect remain, including
+all three estimated growth parameters. Data, growth starts, likelihoods and
+convergence tolerances are unchanged. Each diagnostic has a 500-iteration/
+500-objective-call budget and no restarts, rather than executing the whole
+five-restart tutorial.
+
+| Metric | Optimizer seconds | Process seconds | Iterations | Final marginal NLL | Maximum gradient | Converged |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Existing unpreconditioned L-BFGS | 622.231 | 762.461 | 159 | 189.81950204690827 | 0.00381953661048 | No |
+| Diagnostic spectral metric | 642.653 | 915.910 | 190 | 189.8183298590808 | 0.227659382236 | No |
+
+The spectral metric uses absolute initial profiled-curvature eigenvalues
+with a positive scale floor for optimization only; it is not installed in
+the production optimizer and is never used to regularize covariance.
+The existing-metric run records 501 objective/gradient calls (the call
+limit is checked after an optimizer step); the spectral run records 500.
+Process times include fresh Julia startup/compilation. Spectral startup
+overlaps a separate curvature-analysis process, so these timings are not
+a controlled matched performance comparison.
+
+Fixing recruitment SD alone therefore has **not** established a fast passing
+tutorial. Selectivity also remains unstable across these nonconverged
+trials: its inflection age is 1.3353 versus 157.6935 although modeled ages
+end at 30. This observation motivates a further bounded nuisance-parameter
+experiment; it does not prove a particular selectivity boundary or validate
+uncertainty. No tutorial or production optimizer code was changed.
+
+Portable
+[`fixed-sd-attempt.rds`](benchmarks/growth-vignette-2026-11-30/fixed-sd-attempt.rds)
+(MD5 `ed1a20edb745403c51957a5e4c58d02b`) retains the explicit nonconverged
+status, parameter counts, source hashes and numerical summaries.
+The same directory contains `variance-profile.txt`,
+`fixed-sd-existing-metric.txt`, `fixed-sd-spectral-metric.txt` and
+`fixed-sd-summary.tsv`. These are diagnostic evidence, not a completed
+render, validated uncertainty, or W7 completion.
+
+The user next approved fixing selectivity at its existing starting values
+(inflection 2, slope 1), retaining the fixed log SD and all three estimated
+growth parameters. The resulting 36-fixed/one-random existing-optimizer
+trial used 501 objective/gradient calls in 166 iterations, with optimizer
+time 634.382 seconds and process time 851.625 seconds. It did not converge:
+final marginal NLL 196.59014180077511 and maximum gradient
+0.000014077614080723047. It exposed a different boundary:
+`log_rzero = 40.07292175043824`, with annual `log_Fmort` values
+-27.215512032320465 and -27.23612658534144.
+
+A targeted scale scan adds the same shift to `log_rzero` and every
+`log_init_naa`, subtracts it from both `log_Fmort`, and resolves the random
+mode. Shifts -2 through 2 change the objective by only about 1.54e-10
+despite a roughly 55-fold abundance range. Every conditional solve
+converges. The marginal Hessian at this **nonconverged** point is numerically
+positive definite and its covariance is finite, but its eigenvalue range
+4.915261328298002e-12 to 7890.823234338605 gives a condition ratio
+about 1.605e15. This is measured abundance-scale ambiguity, not a rejected
+singular Hessian or completed uncertainty gate.
+
+A corresponding spectral-metric diagnostic was stopped after this
+boundary was identified (449.608 process seconds); its last saved trial
+is not a returned fit. No additional constants were silently introduced:
+the user subsequently approved testing an explicit unfished-recruitment
+anchor at its original default of 1,000,000.
+[`fixed-selectivity-attempt.rds`](benchmarks/growth-vignette-2026-11-30/fixed-selectivity-attempt.rds)
+(MD5 `75c787eb9254076fcd07ea72381011d1`) preserves both trial statuses,
+the scale scan and marginal-Hessian eigenvalues. The adjacent
+`fixed-selectivity-*` text/TSV files retain their numerical logs.
+Overlapping diagnostic processes are not controlled performance benchmarks.
+
+### Revised tutorial: accepted fit and real render
+
+The user approved one further tutorial-specific assumption: fix unfished
+recruitment at its existing value of 1,000,000. Together with fixed
+recruitment log SD 0.1 and logistic selectivity 2/1, this leaves 35 fixed
+effects and one random effect. All three growth parameters, initial
+numbers-at-age, annual fishing mortalities and the recruitment deviation
+remain estimated. These assumptions are now explicit in the vignette;
+neither global defaults nor the production optimization algorithm changed.
+No spectral metric was adopted. The diagnostic production-optimizer run
+converged in 398.899 optimizer seconds, with maximum gradient
+3.2930964621868952e-9, motivating the actual full render.
+
+The real `FIMS_RUN_SLOW_VIGNETTES=true` execution, `w7-growth-05`, uses the
+revised vignette's original growth starts 150/800/0.22, five restarts, no
+Newton steps, controls 10000/10000 and `get_sd = FALSE`. It returns
+convergence code 0, marginal NLL 198.3731345091226 and maximum gradient
+3.293096462186895e-9. Estimated young/old reference lengths are
+179.86603906505249 and 852.77640293205923, and the growth coefficient is
+0.189062255275747. Closeness to the generated values is descriptive, not
+an exact-truth recovery criterion: the synthetic observations are not a
+fully simulated population trajectory.
+
+The numerical fitting portion took 1452.508540153503 seconds (24.21
+minutes), including instrumentation. Full HTML rendering took 1514.262
+seconds; evaluating marginal curvature and parameter/report uncertainty at
+the unchanged saved solution took another 52.95942997932434 seconds.
+The driver completed in 1568.182 seconds (26.14 minutes), under its
+30-minute cap. This measures a warm-dependency Windows run with R 4.6.2,
+Julia 1.10.10 and one Julia/BLAS thread, not a cold-install guarantee or
+native-speed comparison. The fit profile retains 39 snapshots and
+155.4390006065369 seconds of snapshot writing; post-fit uncertainty retains
+five snapshots and 5.758000135421753 seconds of writing. Sampling and
+snapshot overhead are included, not subtracted.
+
+Every fitting, growth comparison, convergence, curve/residual/conversion
+plot and report chunk ran. Three actual PNGs were generated and visually
+inspected. Independent growth/weight formulas, the 29-by-30-by-2 normalized
+conversion tensor, two years of length compositions, finite estimates,
+positive-definite active covariance and parameter/report SEs are checked
+from the saved real output. No second optimization supplies uncertainty;
+the original disabled-SE fit still has an empty `sdreport`.
+
+Final verification exposed a separate growth-uncertainty gap: the Julia
+delta-method report whitelist omitted mean/SD length-at-age, and the R
+estimate adapter did not pass their SEs through. Both omissions are fixed.
+The current production report-SE helper was executed through real
+R/JuliaCall at the **same saved estimates and parameter covariance**.
+Every previously available report-SE field agrees within 1e-12; the only
+newly populated R estimate uncertainties are the 120 mean/SD length-at-age
+cells. The active covariance eigenvalues range from
+0.0001267835671651378 to 16.05591220775253. The public `weight_at_age`
+alias still has no exposed SE; that existing limitation is explicit rather
+than counted as uncertainty coverage.
+
+This report-only refresh took 92.68646097183228 seconds, including
+34.04800009727478 seconds writing two Julia profile snapshots. Adding that
+separate computation to the original driver gives 1660.868432998657
+seconds (27.68 minutes) of render/fit/uncertainty work. **This is not one
+timed rerun of the revised implementation.** Changing Julia source also
+triggered substantial package precompilation outside that interval:
+the report-refresh process took 1595.962 seconds including startup,
+precompilation, verification and evidence serialization. Thus the
+under-30-minute result is a warm-environment workload result, not a
+bound on this investigation, source-change validation, or cold setup.
+The accepted optimizer, objective, Hessian, parameter covariance and
+figures were not recomputed or substituted by this report-only change.
+
+Portable
+[`verification.rds`](benchmarks/growth-vignette-2026-11-30/verification.rds)
+(MD5 `49008224e13f0a99735ca66838e74054`) records both public outputs,
+growth/bin oracles, source hashes, figure hashes and the refresh provenance.
+[`completed-profiles.rds`](benchmarks/growth-vignette-2026-11-30/completed-profiles.rds)
+(MD5 `cb0c02b3d2a05d21c68a5de4a9b7a948`) preserves snapshot indices/hashes
+and R profiling summaries for the fit, post-fit uncertainty and report
+refresh. `completed-progress.txt` records actual chunk execution. Full
+HTML, PNGs, raw Julia sampling snapshots and R profiles remain in session
+`a506d76e-0b35-440b-909a-920363b92262/files/w7-growth-05`.
+The original failed-attempt artifacts are unchanged.
+
+Verification commands for this candidate are the R backend regression file
+(`pkgload::load_all(compile = FALSE, quiet = TRUE, helpers = FALSE)`;
+`testthat::test_file("tests/testthat/test-julia-backend.R",
+reporter = "summary", load_helpers = FALSE, stop_on_failure = TRUE)`) and
+the Julia package tests. The R file passes; its nine opt-in real-integration
+groups remain explicitly skipped in that command. The real W7 evidence
+above comes from the actual render and saved-solution bridge execution,
+not those mocked adapter regressions.
+
+The first standalone test harness used the bridge cache project, whose
+test-only direct dependencies were not available, and an earlier cached
+attempt exhausted a 900-second startup budget. The backend project's
+declared dependencies were then restored after the missing-dependency
+failure. The generated `Manifest.toml` is not part of this change.
+Julia validation uses `julia --project=inst/julia/FIMSBackend -e
+'using Pkg; Pkg.test(; julia_args = ["--compiled-modules=no"])'` to run
+the real suite without retriggering package-cache workloads. Cache
+disabling changes compilation behavior, not numerical tests or tolerances.
+All **297 Julia checks pass**, including finite-difference delta-method
+oracles for both new growth report-SE fields; package-test process time is
+769.983 seconds. The R regression file passes in 473.104 seconds, including
+year-major SE extraction and the existing disabled-SE behavior.
+[`regression-results.rds`](benchmarks/growth-vignette-2026-11-30/regression-results.rds)
+(MD5 `7154c6ada700a6655874dfa0908451fd`) records commands, source hashes,
+testset counts and explicit opt-in skips. These validation times are
+separate from the warm tutorial workload, not hidden within its runtime.
+No remote CI was monitored; W7 completion does not complete the migration
+or establish matched native performance.

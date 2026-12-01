@@ -1651,6 +1651,8 @@ test_that("Julia backend fit_fims returns a FIMSFit object through the Julia bri
     mortality_Z = matrix(0.3, nrow = n_years, ncol = n_ages),
     proportion_mature_at_age = matrix(0.5, nrow = n_report_years, ncol = n_ages),
     weights_at_age = weights_at_age,
+    mean_length_at_age = matrix(seq_len(n_years * n_ages), nrow = n_years),
+    sd_length_at_age = matrix(2, nrow = n_years, ncol = n_ages),
     sum_selectivity = matrix(1, nrow = n_years, ncol = n_ages),
     total_catch_numbers = rep(1, n_years),
     total_catch_weight = rep(1, n_years),
@@ -1689,6 +1691,11 @@ test_that("Julia backend fit_fims returns a FIMSFit object through the Julia bri
        report_standard_errors = if (compute_standard_errors) {
          list(
            biomass = rep(0.25, n_report_years),
+           mean_length_at_age = matrix(
+             seq_len(n_years * n_ages) / 10,
+             nrow = n_years
+           ),
+           sd_length_at_age = matrix(0.2, nrow = n_years, ncol = n_ages),
            mortality_F = matrix(seq_len(n_years * n_ages), nrow = n_years),
            unfished_numbers_at_age = matrix(
              0.3,
@@ -1858,6 +1865,17 @@ test_that("Julia backend fit_fims returns a FIMSFit object through the Julia bri
   #' @description Test that Julia backend fits produce estimate rows for catch and mortality quantities.
   expect_true(all(c("catch_expected", "mortality_F") %in% FIMS::get_estimates(fit)[["label"]]))
   estimate_rows <- FIMS::get_estimates(fit)
+  #' @description Test that growth report standard errors retain year-major estimate ordering.
+  for (growth_label in c("mean_length_at_age", "sd_length_at_age")) {
+    growth_rows <- estimate_rows |>
+      dplyr::filter(.data[["label"]] == growth_label)
+    expected_uncertainty <- if (growth_label == "mean_length_at_age") {
+      as.numeric(t(matrix(seq_len(n_years * n_ages) / 10, nrow = n_years)))
+    } else {
+      rep(0.2, n_years * n_ages)
+    }
+    expect_equal(growth_rows[["uncertainty"]], expected_uncertainty)
+  }
   expect_false(any(c("age_i", "timing", "value", "distribution_type") %in% names(estimate_rows)))
   expect_true("log_like_cv" %in% names(estimate_rows))
   age_rows <- estimate_rows |>

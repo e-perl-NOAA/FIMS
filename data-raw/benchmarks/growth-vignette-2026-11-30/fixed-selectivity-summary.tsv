@@ -1,0 +1,3 @@
+metric	final_result	converged	optimizer_seconds	nll	max_gradient	iterations	f_calls	g_calls	inflection_point	slope	log_rzero	log_sd	log_Fmort_first	log_Fmort_second
+production	true	false	634.382000207901	196.59014180077511	1.4077614080723047e-5	166	501	501	2.0	1.0	40.07292175043824	0.1	-27.215512032320465	-27.23612658534144
+spectral	false	false	NaN	196.59014180096352	0.0004231417990363251	-1	-1	-1	2.0	1.0	37.899597665234765	0.1	-25.042189590776633	-25.06280439135473

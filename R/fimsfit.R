@@ -1109,6 +1109,12 @@ build_julia_backend_estimates <- function(input, fit_result, report) {
           report[[growth_label]][[1]],
           nrow = n_years,
           byrow = TRUE
+        ),
+        uncertainty = report_se_matrix(
+          growth_label,
+          n_years,
+          n_ages,
+          flatten = TRUE
         )
       )
     }

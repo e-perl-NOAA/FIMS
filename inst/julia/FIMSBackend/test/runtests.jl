@@ -758,6 +758,32 @@ end
   end
   @test vonb_result["report"]["age_to_length_conversion"] ≈ expected_conversion
   vonb_report = vonb_result["report"]
+  growth_values, growth_layout = FIMSBackend._flatten_init_params(vonb_parameters)
+  growth_indices = FIMSBackend._named_component_array(
+    collect(eachindex(growth_values)), growth_layout,
+  )
+  young_length_index = Int(growth_indices.growth_log_mean_length_young)
+  growth_covariance = zeros(length(growth_values), length(growth_values))
+  growth_covariance[young_length_index, young_length_index] = 0.04
+  growth_config = merge(config, Dict(:growth_model_type => "VonBertalanffySchnute"))
+  growth_uncertainty = FIMSBackend._report_standard_errors(
+    growth_values, growth_layout, data, growth_config, growth_covariance,
+    [young_length_index],
+  )
+  upper_growth, lower_growth = copy(growth_values), copy(growth_values)
+  upper_growth[young_length_index] += 1e-5
+  lower_growth[young_length_index] -= 1e-5
+  upper_report = evaluate_model(
+    FIMSBackend._named_component_array(upper_growth, growth_layout), data, growth_config,
+  )["report"]
+  lower_report = evaluate_model(
+    FIMSBackend._named_component_array(lower_growth, growth_layout), data, growth_config,
+  )["report"]
+  for field in ("mean_length_at_age", "sd_length_at_age")
+    expected_se = abs.((upper_report[field] - lower_report[field]) / 2e-5) * 0.2
+    @test growth_uncertainty.standard_errors[field] ≈ expected_se rtol = 1e-6 atol = 1e-8
+    @test any(startswith("$field["), growth_uncertainty.value_names)
+  end
   @test vonb_report["age_to_length_conversion_derived"] ≈ expected_conversion
   @test vonb_report["age_to_length_conversion_derived_used"] == trues(2)
   @test size(vonb_report["growth_derived_mean_WAA_by_fleet"]) == (2, 3, 2)

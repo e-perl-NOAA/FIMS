@@ -60,7 +60,7 @@ Data is simulated for this vignette rather than using `data_big` to allow for ag
 
 ### Build a Compact Generated Data Set
 
-The helper below creates one population, one fleet, and two model years. Two years are used so the generated data form a complete catch-at-age model while remaining small enough for interactive branch testing.
+The helper below creates one population, one fleet, and two model years. Two years exercise annual population transitions while keeping the example compact. They do not identify every population and fleet parameter, so this growth-focused tutorial conditions on the nuisance settings documented below.
 
 The generated data include:
 - age-composition proportions
@@ -393,7 +393,7 @@ core_growth_labels <- c(
 # Create the standard default parameter table.
 default_parameters <- FIMS::setup_default_parameters(data = demo$frame)
 
-# Replace only the Growth rows with VonBertalanffySchnute Growth defaults.
+# Replace the Growth rows with VonBertalanffySchnute Growth defaults.
 parameters <- default_parameters |>
   dplyr::filter(module_name != "Growth") |>
   dplyr::bind_rows(
@@ -401,6 +401,36 @@ parameters <- default_parameters |>
       data = demo$frame,
       module_type = "VonBertalanffySchnute"
     )
+  )
+```
+
+This example estimates growth **conditional on supplied recruitment and
+selectivity assumptions**, rather than estimating every default parameter.
+With only one recruitment deviation, estimating both recruitment level and
+process SD can drive the SD to zero. The generated compositions also leave
+selectivity and the absolute abundance scale weakly identified: allowing
+unfished recruitment to grow while fishing mortality shrinks can leave
+nearly the same likelihood.
+
+For this tutorial, fix logistic selectivity at inflection age 2 and slope 1,
+unfished recruitment at 1,000,000, and recruitment **log SD** at 0.1
+(natural SD `exp(0.1)`, approximately 1.105). These are explicit illustrative
+assumptions, not estimates or additional generated-truth values. They retain
+the original default numerical values but remove the poorly identified
+directions. The three growth parameters, initial numbers-at-age, annual
+fishing mortality, and recruitment deviation remain estimated. These
+tutorial-specific settings do not change FIMS defaults.
+
+```{r parameters-nuisance}
+parameters <- parameters |>
+  dplyr::rows_update(
+    tibble::tibble(
+      module_name = c("Recruitment", "Recruitment", "Selectivity", "Selectivity"),
+      label = c("log_sd", "log_rzero", "inflection_point", "slope"),
+      value = c(0.1, log(1e6), 2, 1),
+      estimation_type = "constant"
+    ),
+    by = c("module_name", "label")
   )
 ```
 

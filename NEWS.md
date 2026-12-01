@@ -1,5 +1,9 @@
 # FIMS (development version)
 
+* Julia now computes and exposes delta-method report standard errors for
+  length-at-age means and SDs. The parametric-growth tutorial documents fixed
+  recruitment and selectivity assumptions to avoid poorly identified
+  nuisance directions in its two-year example.
 * Single-fleet Julia models preserve per-fleet names, selectivity settings,
   flags and length-bin counts when JuliaCall unboxes one-element R vectors.
   Two-year models also retain the vector likelihood semantics of a single
