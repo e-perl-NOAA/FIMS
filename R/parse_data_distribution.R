@@ -85,7 +85,7 @@ parse_data_distribution <- function(expr) {
 
   # The families and their parameters come from the density registry, so a
   # density added to it can be named in the uncertainty column.
-  formulas <- lapply(unname(data_families()), `[[`, "formula")
+  formulas <- lapply(unname(likelihood_families), `[[`, "formula")
   ancillary_parameter_names <- unique(unlist(
     lapply(formulas, `[[`, "parameters")
   ))
@@ -150,7 +150,7 @@ parse_one_data_distribution <- function(expr) {
   # Extract the distribution family name
   dist_name <- as.character(right_hand[[1]])
   args_list <- as.list(right_hand[-1])
-  families <- data_families()
+  families <- likelihood_families
 
   # Checks
   if (!dist_name %in% names(families)) {

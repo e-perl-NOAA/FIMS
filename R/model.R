@@ -108,6 +108,10 @@ model_quantities[["Schedule"]] <- list(
 #'   name).
 #' @noRd
 density_inputs <- function(density, parameters, model, model_data) {
+  if (density[["distribution_type"]] == "process" && density[["family"]] == "dsem") {
+    return(dsem_density_inputs(density, parameters))
+  }
+  
   # RTMB: lets c(x, value) keep AD values that depend on parameters.
   "c" <- RTMB::ADoverload("c")
   value_of <- function(density_source) {
@@ -253,7 +257,7 @@ check_density_sizes <- function(density, observed, expected,
   }
   # A density with a formula scores each value on its own, so each of its
   # parameters is 1 value or 1 per value.
-  is_by_value <- !is.null(density_functions[[density[["family"]]]][["formula"]])
+  is_by_value <- density[["family"]] %in% names(likelihood_families)
   sizes <- c(
     list(expected = length(expected)),
     if (is_by_value) lapply(hyperparameters, length)
@@ -289,15 +293,18 @@ evaluate_density <- function(density, inputs) {
   if (density[["distribution_type"]] != "data" && length(expected) == 1) {
     expected <- rep_len(expected, length(inputs[["observed"]]))
   }
-  arguments <- c(
-    list(inputs[["observed"]], expected), inputs[["hyperparameters"]]
-  )
-  # The index and catch observations marked for OSA residuals
-  # (model_likelihood()).
-  if (!is.null(inputs[["osa_observed"]])) {
-    arguments[["osa_observed"]] <- inputs[["osa_observed"]]
+  family_name <- density[["family"]]
+  if (family_name == "dsem") return(invisible(NULL))
+  lpdf <- if (family_name %in% names(likelihood_families)) {
+    likelihood_families[[family_name]][["lpdf"]]
+  } else {
+    process_structures[[family_name]][["lpdf"]]
   }
-  do.call(density_functions[[density[["family"]]]][["lpdf"]], arguments)
+  
+  do.call(
+    lpdf,
+    c(list(inputs[["observed"]], expected), inputs[["hyperparameters"]])
+  )
 }
 
 #' Negative log-likelihood: priors, then processes (random effects), then
@@ -353,7 +360,7 @@ model_likelihood <- function(parameters, model_data, model) {
           "i" = "A density that data use returns 1 log density per
           observation, and 0 for a missing one.",
           "i" = "Check its {.var lpdf} with
-          {.code FIMS:::density_functions[[\"{density[['family']]}\"]]}."
+          {.code FIMS:::likelihood_families[[\"{density[['family']]}\"]]}."
         ))
       }
       observation_lpdf <- c(observation_lpdf, flatten_by_year(log_density))

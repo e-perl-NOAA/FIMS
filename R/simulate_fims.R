@@ -1,13 +1,65 @@
+#' Generic process simulator interface
+#'
+#' Simulates process latent states or random effects.
+#'
+#' @param object Process descriptor or structure name.
+#' @param values Current state vector or placeholder.
+#' @param mean Expected process mean vector or scalar.
+#' @param hyperparameters Named list of process hyperparameters.
+#' @param ... Additional arguments passed to methods.
+#' @return Simulated process state vector.
+#' @export
+simulate_process <- function(object, values, mean, hyperparameters, ...) {
+  UseMethod("simulate_process")
+}
+
+#' @exportS3Method
+simulate_process.default <- function(object, values, mean, hyperparameters, ...) {
+  # Fall back to process_structures lookup if structure name passed as string
+  if (is.character(object) && object %in% names(process_structures)) {
+    return(do.call(
+      process_structures[[object]][["draw"]],
+      c(list(values, mean), hyperparameters)
+    ))
+  }
+  cli::cli_abort("No {.fn simulate_process} method for object of class {.cls {class(object)}}.")
+}
+
+#' @exportS3Method
+simulate_process.iid <- function(object, values, mean, hyperparameters, ...) {
+  stats::rnorm(length(values), mean, exp(hyperparameters[["log_sd"]]))
+}
+
+#' Generic distribution simulator interface
+#'
+#' Simulates observations from an independent distribution specification.
+#'
+#' @param distribution A `FIMSDistribution` object, `fims_distribution` object, or family name.
+#' @param n Number of observations to draw.
+#' @param expected Expected value or linear predictor on expectation scale.
+#' @param scale Dispersion/scale parameter (e.g. sd or CV).
+#' @param ... Additional arguments passed to distribution simulate method.
+#' @return Simulated observation vector.
+#' @export
+simulate_distribution <- function(distribution, n, expected, scale = NULL, ...) {
+  if (is.character(distribution)) {
+    distribution <- get_fims_distribution(distribution)
+  }
+  if (!S7::S7_inherits(distribution, FIMSDistribution) && !inherits(distribution, "fims_distribution")) {
+    cli::cli_abort("{.var distribution} must inherit from {.cls FIMSDistribution}.")
+  }
+  distribution@simulate(n, expected, scale, ...)
+}
+
 # Simulation from a fitted model, and a simulation self-test
 #
 # simulate_fims() draws new data from the model's predictions at the fitted
-# values, in plain R. Each density has a matching draw function, or NULL if
-# it cannot be simulated (density_functions in R/distributions.R), and the
-# predictions come from model_predictions(), the same code the likelihood
-# uses. Random effects are either kept at their fitted values (simulation
-# conditional on them) or redrawn from their process densities first. The
-# simulated data come back in the FIMSFrame input format, ready for
-# FIMSFrame() and initialize_fims().
+# values, in plain R. Each likelihood family has a matching draw function
+# (likelihood_families in R/distributions.R), and the predictions come from
+# model_predictions(), the same code the likelihood uses. Random effects are
+# either kept at their fitted values (simulation conditional on them) or
+# redrawn from their process densities first. The simulated data come back in
+# the FIMSFrame input format, ready for FIMSFrame() and initialize_fims().
 #
 # Why not RTMB's obj$simulate(): it records a simulated observation only when
 # every element is drawn and a variable with the observation's name is on the
@@ -26,7 +78,12 @@
 #'   or "redraw" to draw new ones from their densities.
 #' @return A list with 1 element per data set. Each has `data` (a tibble for
 #'   FIMSFrame()), `parameters` (the flat parameter list used) and `truth`
-#'   (the model's predictions at those values).
+#'   (the model's predictions at those values). A model with a DSEM
+#'   ([add_dsem()]) with covariates also has `env_data`, the covariates drawn
+#'   from their observation families given the DSEM's states, in the format
+#'   of the `env_data` argument of [fims_dsem()]. With `"redraw"`, the
+#'   recruitment deviations and covariate states that are random effects are
+#'   drawn jointly from the DSEM.
 #' @keywords diagnostics
 #' @export
 #' @examples
@@ -56,12 +113,19 @@ simulate_fims <- function(fit, number_of_simulations = 1,
     if (random_effects == "redraw") {
       parameters <- redraw_random_effects(parameters, input)
     }
+    dsem <- simulate_dsem_densities(
+      parameters, input,
+      redraw = random_effects == "redraw"
+    )
+    parameters <- dsem[["parameters"]]
     truth <- model_predictions(parameters, input[["model_data"]])
-    list(
+    simulation <- list(
       data = write_simulated_data(input, draw_observations(truth, input[["model_data"]])),
       parameters = parameters,
       truth = truth
     )
+    simulation[["env_data"]] <- dsem[["env_data"]]
+    simulation
   })
 }
 
@@ -75,18 +139,16 @@ simulate_fims <- function(fit, number_of_simulations = 1,
 redraw_random_effects <- function(parameters, input) {
   splits <- input[["model_data"]][["split_parameters"]]
   whole <- assemble_split_parameters(parameters, splits)
-  for (density in input[["model_data"]][["densities"]]) {
-    if (density[["distribution_type"]] != "process") {
+  for (density_entry in input[["model_data"]][["densities"]]) {
+    target <- density_entry[["target"]]
+    is_random <- any(target %in% input[["random"]]) ||
+      any(paste0(target, "|random") %in% input[["random"]])
+    # A DSEM's states are drawn jointly by simulate_dsem_densities().
+    if (density_entry[["distribution_type"]] != "process" || !is_random ||
+      identical(density_entry[["family"]], "dsem")) {
       next
     }
-    # A process scores 1 parameter.
-    target <- density_targets(density)
-    is_random <- target %in% input[["random"]] ||
-      paste0(target, "|random") %in% input[["random"]]
-    if (!is_random) {
-      next
-    }
-    if (density[["expected"]][[1]][["kind"]] == "population") {
+    if (density_entry[["mean"]][["kind"]] == "derived") {
       cli::cli_abort(c(
         "x" = "Cannot redraw {.val {target}}.",
         "i" = "Its mean depends on the population it drives, so it cannot be
@@ -94,13 +156,10 @@ redraw_random_effects <- function(parameters, input) {
         "i" = "Use {.code simulate_fims(fit, random_effects = \"keep\")}."
       ))
     }
-    inputs <- density_inputs(density, whole, model = NULL, model_data = NULL)
+    inputs <- density_inputs(density_entry, whole, population = NULL)
     drawn <- do.call(
-      density_draw(density),
-      c(
-        list(inputs[["observed"]], inputs[["expected"]]),
-        inputs[["hyperparameters"]]
-      )
+      process_structures[[density_entry[["structure"]]]][["draw"]],
+      c(list(inputs[["x"]], inputs[["mean"]]), inputs[["hyperparameters"]])
     )
     positions <- density[["observed"]][[1]][["positions"]]
     if (!is.null(positions)) {
@@ -123,39 +182,17 @@ redraw_random_effects <- function(parameters, input) {
 #' @noRd
 draw_observations <- function(model, model_data) {
   draws <- list()
-  for (density in model_data[["densities"]]) {
-    if (density[["distribution_type"]] != "data") {
-      next
-    }
-    inputs <- density_inputs(density, model[["parameters"]], model, model_data)
-    # The data set's name, which write_simulated_data() reads.
-    draws[[density[["observed"]][[1]][["name"]]]] <- do.call(
-      density_draw(density),
+  for (component in model_data[["likelihoods"]]) {
+    predicted <- model[["fleets"]][[component[["fleet"]]]][[component[["link"]]]]
+    draws[[component[["name"]]]] <- do.call(
+      likelihood_families[[component[["family"]]]][["draw"]],
       c(
-        list(inputs[["observed"]], inputs[["expected"]]),
-        inputs[["hyperparameters"]]
+        list(component[["observed"]], predicted),
+        component[["parameters"]]
       )
     )
   }
   draws
-}
-
-#' A density's draw function, stopping when it has none
-#' @noRd
-density_draw <- function(density) {
-  draw <- density_functions[[density[["family"]]]][["draw"]]
-  if (is.null(draw)) {
-    cli::cli_abort(c(
-      "x" = "The {density[['distribution_type']]} density
-      {.val {density[['nll_label']]}} uses {.val {density[['family']]}},
-      which has no draw function, so it cannot be simulated.",
-      "i" = "A density is simulated with the {.var draw} function of its
-      entry in {.var density_functions} (R/distributions.R).",
-      "i" = "Check it with {.code
-      FIMS:::density_functions[[\"{density[['family']]}\"]][[\"draw\"]]}."
-    ))
-  }
-  draw
 }
 
 #' Put simulated observations into a copy of the model's data tibble

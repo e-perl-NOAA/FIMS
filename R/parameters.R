@@ -11,6 +11,49 @@
 # split into random and fixed parts, and derive_parameters() computes the
 # values of a process whose random effects are shared across rows.
 
+#' S7 Parameter Class for FIMS
+#'
+#' Encapsulates parameter state and metadata using functional OOP (S7),
+#' supporting transformations between natural (`value`) and optimizer
+#' (`unconstrained`) scales while ensuring copy-on-modify purity for RTMB AD.
+#'
+#' @export
+FIMSParameter <- S7::new_class(
+  "FIMSParameter",
+  properties = list(
+    name          = S7::class_character,
+    unconstrained = S7::class_numeric | S7::class_any,
+    link          = S7::new_property(S7::class_character, default = "identity"),
+    bounds        = S7::new_property(S7::class_numeric, default = c(-Inf, Inf)),
+    prior         = S7::new_property(S7::class_any, default = NULL),
+    is_random     = S7::new_property(S7::class_logical, default = FALSE),
+    value         = S7::new_property(
+      getter = function(self) {
+        switch(self@link,
+          "identity" = self@unconstrained,
+          "log"      = exp(self@unconstrained),
+          "logit"    = self@bounds[1] + (self@bounds[2] - self@bounds[1]) *
+                         (1 / (1 + exp(-self@unconstrained)))
+        )
+      },
+      setter = function(self, value) {
+        if (is.null(value)) return(self)
+        self@unconstrained <- switch(self@link,
+          "identity" = value,
+          "log"      = log(value),
+          "logit"    = stats::qlogis((value - self@bounds[1]) / (self@bounds[2] - self@bounds[1]))
+        )
+        self
+      }
+    )
+  ),
+  validator = function(self) {
+    if (length(self@bounds) != 2L || self@bounds[1] >= self@bounds[2]) {
+      "@bounds must be a numeric vector of length 2 with lower < upper"
+    }
+  }
+)
+
 #' Turn the parameter tibble into a flat RTMB parameter list
 #'
 #' Every row with a value becomes a parameter value. A process or prior

@@ -1,0 +1,520 @@
+---
+title: "Dynamic Structural Equation Modeling in FIMS"
+level: "intermediate-user"
+summary: "Links recruitment deviations to an environmental covariate with a dynamic structural equation model (DSEM) from the {dsem} package"
+format:
+  html:
+    embed-resources: true
+vignette: >
+  %\VignetteIndexEntry{Dynamic Structural Equation Modeling in FIMS}
+  %\VignetteEngine{quarto::format}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+has_dsem <- rlang::is_installed("dsem", version = "3.0.0")
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  eval = has_dsem
+)
+```
+
+```{=html}
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true });
+</script>
+```
+
+```{r, eval = !has_dsem, echo = FALSE, results = "asis"}
+cat("This vignette needs the dsem package (>= 3.0.0), which is not installed, so its code was not run.\n")
+```
+
+Suppose you suspect that sea-surface temperature drives recruitment a year later—but your temperature time series has missing years and observation noise. Plugging raw environmental data directly into a stock-recruit curve ignores that uncertainty and breaks down when observations are missing.
+
+A **Dynamic Structural Equation Model (DSEM)** solves this by modeling the environmental process and recruitment deviations jointly inside FIMS. This vignette walks through how to specify, fit, and visualize a covariate-driven recruitment model using `add_dsem()`.
+
+## What is a DSEM?
+
+A DSEM combines two statistical frameworks: **multivariate time-series analysis** and **structural equation modeling (SEM)**. Each solves half of the ecosystem modeling problem, and DSEM bridges the gap:
+
+| Framework | What it does well | What it misses |
+|---|---|---|
+| **Multivariate time-series** (e.g., VAR) | Captures temporal persistence, autocorrelation, and cross-variable lags over time. | Parameter count explodes as variables are added; hard to represent latent (unobserved) states or causal chains. |
+| **Structural equation modeling (SEM)** | Tests hypothesized causal networks (direct/indirect paths) and separates latent states from observation error. | Typically assumes independent observations; lacks explicit time-ordered lags and feedback loops. |
+| **Dynamic SEM (DSEM)** | **Combines both:** lets you write causal path diagrams with lagged effects, temporal autocorrelation, latent states, and missing-data estimation. | Assumes linear relationships on latent states and stationarity (see *Options and limits* below). |
+
+In fisheries, DSEM provides a disciplined way to move beyond single-covariate regressions by modeling how climate forcing, oceanographic conditions, prey availability, and recruitment deviations interact dynamically over time.
+
+## How DSEM works in FIMS
+
+In default FIMS models, recruitment deviations ($\text{log\_devs}$) are treated as independent and identically distributed (i.i.d.) normal process errors around the stock-recruit curve:
+
+$$R_y = f(\text{SSB}_y) \exp(\text{log\_dev}_y), \quad \text{log\_dev}_y \sim \mathcal{N}(0, \sigma_R^2)$$
+
+When you configure a DSEM with `add_dsem()`, FIMS replaces that i.i.d. assumption with a joint dynamic model evaluated through the [`{dsem}`](https://james-thorson-noaa.github.io/dsem/) package (Thorson et al. 2024; Bigman et al. 2026; Champagnat et al. 2026), similar to the implementation in [`{Rceattle}`](https://github.com/afsc-assessments/Rceattle).
+
+### A unified spectrum of recruitment models
+
+Rather than requiring separate modules for different recruitment structures, the `sem` syntax unifies a full spectrum of time-varying recruitment models (Champagnat et al. 2026):
+
+<pre class="mermaid">
+flowchart LR
+  iid["1. i.i.d. deviations<br/>(status quo)"] --> AR1["2. AR(1) persistence<br/>(temporal autocorrelation)"]
+  AR1 --> Reg["3. Covariate regression<br/>(single external driver)"]
+  Reg --> DFA["4. Dynamic Factor Analysis<br/>(latent dimension reduction)"]
+  DFA --> SCM["5. Causal DAG / SEM<br/>(multi-driver network)"]
+
+  classDef modelBox fill:#f0f4f8,stroke:#2b6cb0,stroke-width:1.5px,rx:5px,ry:5px;
+  class iid,AR1,Reg,DFA,SCM modelBox;
+</pre>
+
+An empty or self-only path represents i.i.d. or AR(1) deviations, a single directed path represents covariate regression, and interconnected paths represent latent factor or causal DAG networks. In a Gulf of Alaska walleye pollock case study, an intermediate-complexity causal model reduced unexplained recruitment variance by 69% and improved one-year-ahead forecasts over single-variable regressions (Champagnat et al. 2026).
+
+Under the hood, `add_dsem()` makes four key changes to a standard FIMS model:
+
+1. **Replaces the i.i.d. process**: Recruitment deviations are mapped to the DSEM variable `recdevs`, and the default i.i.d. variance parameter `log_sd` is removed.
+2. **Centers deviations**: The mean of `recdevs` is fixed at 0 so it does not alias equilibrium unfished recruitment $\log(R_0)$.
+3. **Estimates jointly**: Population dynamics, fishery/survey observations, and the DSEM environmental process are fit together, with latent states integrated via RTMB's Laplace approximation.
+4. **Exposes all parameters**: Path coefficients, autoregressive terms, and observation error standard deviations appear as standard rows in the FIMS parameter table.
+
+### System Architecture
+
+The DSEM integration is designed around modular, decoupled layers across distributions, parameters, sparse GMRF linear algebra, and simulation:
+
+<pre class="mermaid">
+graph TD
+  subgraph Distributions_Layer ["Distributions Layer"]
+    Dist["fims_distribution interface"]
+    Dist --> LPDF["lpdf: AD-capable log density"]
+    Dist --> SimDist["simulate_distribution: RNG draws"]
+    Dist --> Links["Link & Inverse-Link functions"]
+  end
+
+  subgraph Parameters_Layer ["Parameters Layer"]
+    ParamClass["FIMSParameter S7 Class"]
+    ParamClass --> Value["value: Natural model scale getter"]
+    ParamClass --> Est["unconstrained: Optimizer scale"]
+    ParamClass --> Bounds["bounds, priors, map metadata"]
+  end
+
+  subgraph GMRF_Spatial_DSEM ["GMRF, Spatial & DSEM Core"]
+    SparseDiag["sparse_diag: generic sparse diagonal & identity"]
+    GMRFUtils["Consolidated GMRF Math: precision & projection"]
+    DSEMSpec["fims_dsem Specification: RAM compiler"]
+    RecDevHook["Recruitment Deviation State Injection"]
+  end
+
+  subgraph Simulation_Engine ["Simulation Engine"]
+    SimProc["simulate_process generic"]
+    SimProc --> SimIID["simulate_process.iid"]
+    SimProc --> SimAR1["simulate_process.ar1"]
+    SimProc --> SimGMRF["simulate_process.fims_gmrf_spec"]
+  end
+
+  SparseDiag --> GMRFUtils
+  SparseDiag --> Spatial["Future 2D-AR & SPDE Spatial Models"]
+  DSEMSpec --> GMRFUtils
+  GMRFUtils --> RecDevHook
+  RecDevHook --> ParamClass
+  GMRFUtils --> LPDF
+  SimGMRF --> SimDist
+  ObsLikelihood["Fleet Catch / Index Likelihood"] --> LPDF
+  ObsSim["simulate_fims Observation Draws"] --> SimDist
+</pre>
+
+### Workflow in FIMS
+
+<pre class="mermaid">
+flowchart TD
+  subgraph Inputs
+    DATA["Fishery and Survey Data<br/>(FIMSFrame)"]
+    ENV["Environmental Data<br/>(year + covariates with NAs)"]
+  end
+
+  subgraph Specification
+    SEM["Path Syntax (sem)<br/>'temperature -> recdevs, 1, beta'<br/>'temperature -> temperature, 1, rho'"]
+    SPEC["fims_dsem(sem, env_data, family)"]
+  end
+
+  subgraph Parameter_Setup ["Parameter Setup"]
+    PAR0["setup_default_parameters()"]
+    ADD["add_dsem()"]
+    PARS["FIMS Parameter Tibble<br/>dsem_beta, dsem_x, etc."]
+  end
+
+  subgraph Fitting_Estimation ["Fitting and Estimation"]
+    INIT["initialize_fims()"]
+    FIT["fit_fims() via RTMB"]
+    OUT["FIMSFit<br/>Joint likelihood + parameter uncertainty"]
+  end
+
+  ENV --> SPEC
+  SEM --> SPEC
+  DATA --> PAR0
+  PAR0 --> ADD
+  SPEC --> ADD
+  ADD --> PARS
+  PARS --> INIT
+  DATA --> INIT
+  INIT --> FIT
+  FIT --> OUT
+</pre>
+
+### Example model: lagged temperature and recruitment
+
+In this vignette, we build a two-variable DSEM where water temperature exhibits autoregressive persistence ($\text{AR}(1)$) and drives recruitment deviations with a 1-year lag:
+
+<pre class="mermaid">
+flowchart LR
+  subgraph Year_t_minus_1 ["Year t - 1"]
+    Temp_prev["Temperature (t - 1)<br/>latent state x"]
+    Rec_prev["Recruitment dev (t - 1)"]
+  end
+
+  subgraph Year_t ["Year t"]
+    Temp_curr["Temperature (t)<br/>latent state x"]
+    Obs_curr["Observed Temp (t)<br/>Normal(x, sigma)"]
+    Rec_curr["Recruitment dev (t)<br/>recdevs"]
+  end
+
+  subgraph PopDyn ["FIMS Population Model"]
+    SR["Stock-Recruit Curve<br/>R0 * f(SSB)"]
+    PredRec["Recruits R(t) = SR * exp(recdevs)"]
+  end
+
+  Temp_prev -->|"rho (autocorrelation lag 1)"| Temp_curr
+  Temp_prev -->|"beta (covariate effect lag 1)"| Rec_curr
+  Temp_curr -.->|"observation error"| Obs_curr
+  SR --> PredRec
+  Rec_curr --> PredRec
+</pre>
+
+## Data and a covariate
+
+We use the built-in `data_big` dataset and simulate a temperature index to pair with it. Real covariates are supplied as a data frame with a `year` column and one column per covariate. Missing observations are coded as `NA`, and the state-space model estimates their underlying latent states automatically.
+
+> **Note:** Because we simulate a random temperature series independent of `data_big`, you should not expect a strong biological signal in the fitted results—this example is focused on demonstrating the workflow and diagnostics.
+
+```{r setup}
+#| warning: false
+#| message: false
+
+library(FIMS)
+library(ggplot2)
+
+data("data_big")
+data_4_model <- FIMSFrame(data_big)
+default_parameters <- setup_default_parameters(data = data_4_model)
+
+deviation_years <- default_parameters |>
+  dplyr::filter(
+    .data[["module_name"]] == "Recruitment",
+    .data[["label"]] == "log_devs"
+  ) |>
+  dplyr::pull(.data[["timing"]]) |>
+  sort()
+
+set.seed(5)
+env_data <- data.frame(
+  year = deviation_years,
+  temperature = as.numeric(stats::arima.sim(
+    list(ar = 0.6),
+    n = length(deviation_years)
+  ))
+)
+
+# Introduce a missing observation to demonstrate state-space reconstruction
+missing_year <- env_data[["year"]][4]
+env_data[["temperature"]][4] <- NA
+```
+
+## The DSEM specification
+
+Paths are written as a multi-line character string using the syntax of `dsem::dsem()`. Each line has three comma-separated parts:
+
+> `temperature -> recdevs, 1, beta_temperature`
+>
+> * **Pathway (`temperature -> recdevs`)**: Direction of the effect (`->` for a directional regression effect; `<->` for an exogenous covariance).
+> * **Lag (`1`)**: Number of time steps between cause and effect (`0` for same-year effects, `1` for a 1-year lag).
+> * **Parameter name (`beta_temperature`)**: Label used in the FIMS parameter table.
+
+Recruitment deviations are always referenced by the reserved variable name `recdevs`. Below, we specify an AR(1) temperature process that drives `recdevs` 1 year later, with normal observation error on the temperature data:
+
+```{r dsem}
+sem <- "
+  temperature -> recdevs, 1, beta_temperature
+  temperature -> temperature, 1, rho_temperature
+"
+
+parameters <- default_parameters |>
+  add_dsem(fims_dsem(sem, env_data = env_data, family = "normal"))
+
+parameters |>
+  dplyr::filter(
+    .data[["target_label"]] %in% "log_devs",
+    !startsWith(.data[["label"]], "dsem_x_")
+  ) |>
+  dplyr::select("label", "value", "estimation_type")
+```
+
+The DSEM adds standard rows to the FIMS parameter tibble:
+
+- `dsem_beta_beta_temperature`: Effect of temperature in year $t - 1$ on recruitment deviations in year $t$.
+- `dsem_beta_rho_temperature`: Autoregressive AR(1) parameter for temperature.
+- `dsem_beta_V_recdevs`: Process standard deviation of recruitment deviations.
+- `dsem_beta_V_temperature`: Process standard deviation of temperature.
+- `dsem_lnsigma_temperature`: Observation error standard deviation for temperature (log scale).
+- `dsem_x_temperature`: Latent state random effects estimated for each year (filtered out above for brevity).
+
+## Model fitting
+
+Fitting a DSEM-enabled model uses the exact same `initialize_fims()` and `fit_fims()` pipeline as a standard FIMS model.
+
+```{r fit}
+fit <- parameters |>
+  initialize_fims(data = data_4_model) |>
+  fit_fims()
+
+tidy(fit) |>
+  dplyr::filter(grepl("dsem_beta", .data[["term"]])) |>
+  dplyr::select("term", "estimate", "std.error")
+```
+
+In the output above, check three things first:
+
+- `beta_temperature`: Magnitude, sign, and standard error of the lagged temperature effect on recruitment.
+- `rho_temperature`: Should reflect the temporal persistence of the covariate (we simulated it with $\rho = 0.6$).
+- `V_recdevs`: Residual process standard deviation of recruitment deviations. If this collapses toward 0 in a real application, the model may be over-parameterizing recruitment.
+
+## Visualizing the DSEM results
+
+### Latent states and recruitment deviations
+
+Because DSEM estimates true latent states for environmental variables alongside recruitment deviations, we can plot both time series together—including the reconstructed latent state for the missing year.
+
+```{r plot-states, fig.width = 7, fig.height = 5}
+# Extract recruitment deviations and latent environmental states
+recdev_estimates <- fit@estimates |>
+  dplyr::filter(module_name == "Recruitment", label == "log_devs") |>
+  dplyr::transmute(
+    year = year,
+    variable = "Recruitment deviations (log_devs)",
+    estimate = estimated,
+    se = uncertainty
+  )
+
+temp_estimates <- fit@estimates |>
+  dplyr::filter(grepl("dsem_x_temperature", label)) |>
+  dplyr::transmute(
+    year = year,
+    variable = "Latent temperature (x)",
+    estimate = estimated,
+    se = uncertainty
+  )
+
+combined_estimates <- dplyr::bind_rows(recdev_estimates, temp_estimates)
+obs_points <- env_data |>
+  dplyr::filter(!is.na(temperature)) |>
+  dplyr::transmute(
+    year = year,
+    variable = "Latent temperature (x)",
+    observed = temperature
+  )
+
+ggplot(combined_estimates, aes(x = year, y = estimate)) +
+  geom_ribbon(
+    aes(ymin = estimate - 1.96 * se, ymax = estimate + 1.96 * se),
+    alpha = 0.2
+  ) +
+  geom_line(color = "steelblue", linewidth = 0.8) +
+  geom_point(
+    data = obs_points,
+    aes(x = year, y = observed),
+    color = "darkred",
+    size = 1.5,
+    inherit.aes = FALSE
+  ) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  facet_wrap(~variable, ncol = 1, scales = "free_y") +
+  labs(
+    x = "Year",
+    y = "Estimate (with 95% CI)",
+    title = "Estimated DSEM time series",
+    subtitle = paste0(
+      "Points show observed temperature; year ",
+      missing_year,
+      " is estimated without direct observation"
+    )
+  )
+```
+
+**What we are looking at:**
+
+- **Top panel (Latent temperature):** The estimated latent temperature state ($x_t$, blue line and ribbon) contrasted against raw survey observations (red points). In year `r missing_year`, where data were intentionally withheld (`NA`), the model fills the gap via the AR(1) process and information propagated through the network.
+- **Bottom panel (Recruitment deviations):** The estimated log-scale recruitment deviations ($\text{recdevs}_t$) over time, bounded by pointwise 95% confidence intervals. Values above zero indicate above-average recruitment relative to the stock-recruitment curve, while values below zero indicate below-average recruitment.
+
+**Key takeaways:**
+
+- **Observation error filtering:** The latent state trajectory separates underlying environmental variability from observation noise; the blue line tracks the signal without over-indexing on individual noisy data points.
+- **State reconstruction under missing data:** For year `r missing_year`, the latent state is smoothly interpolated rather than omitted, accompanied by wider confidence intervals reflecting increased uncertainty in the absence of direct data.
+- **Temporal alignment:** Comparing peaks and troughs across panels allows visual inspection of whether environmental anomalies precede or coincide with recruitment pulses, consistent with the specified 1-year lag.
+
+### The lagged covariate relationship
+
+We can also plot the estimated recruitment deviations in year $t$ against the latent temperature in year $t - 1$, overlaid with the estimated path coefficient $\beta$.
+
+```{r plot-lagged, fig.width = 6, fig.height = 4}
+temp_lag <- temp_estimates |>
+  dplyr::transmute(
+    lag_year = year + 1,
+    temp_lag1 = estimate
+  )
+
+lag_comparison <- recdev_estimates |>
+  dplyr::inner_join(temp_lag, by = c("year" = "lag_year"))
+
+beta_est <- tidy(fit) |>
+  dplyr::filter(grepl("beta_temperature", .data[["term"]])) |>
+  dplyr::pull(.data[["estimate"]])
+
+ggplot(lag_comparison, aes(x = temp_lag1, y = estimate)) +
+  geom_point(size = 2, color = "steelblue") +
+  geom_abline(
+    intercept = 0,
+    slope = beta_est,
+    color = "darkred",
+    linetype = "solid",
+    linewidth = 0.8
+  ) +
+  labs(
+    x = "Latent temperature at year t - 1",
+    y = "Recruitment deviation at year t",
+    title = "Lagged temperature effect on recruitment",
+    subtitle = paste0("Line shows estimated path coefficient (beta = ", round(beta_est, 3), ")")
+  )
+```
+
+**What we are looking at:**
+
+- Each point pairs the estimated latent temperature in year $t - 1$ ($x$-axis) with the corresponding recruitment deviation in year $t$ ($y$-axis).
+- The red line depicts the fitted linear path coefficient ($\beta_{\text{temperature}}$) passing through the origin, which represents the structural coupling estimated by the DSEM equation: $\text{recdevs}_t = \beta \cdot x_{t-1} + \varepsilon_t$.
+
+**Key takeaways:**
+
+- **Covariate effect strength and direction:** The slope of the line reveals the estimated direction and expected magnitude of the environmental impact—positive slopes imply warmer preceding years associate with higher recruitment, while negative slopes indicate a depressive effect.
+- **Residual process variance ($V_{\text{recdevs}}$):** The scatter of points around the regression line reflects unexplained variability in recruitment deviations. Points clustered tightly along the line indicate strong environmental control, whereas wide dispersion indicates recruitment is largely governed by residual stochastic processes rather than temperature alone.
+
+## Diagnostics
+
+`simulate_fims()` simulates covariates from their observation families. With `random_effects = "redraw"`, recruitment deviations and covariate states are drawn jointly from the DSEM. The simulated covariates match the format of `env_data` and can be used for simulation-estimation testing.
+
+```{r simulate}
+simulation <- simulate_fims(fit, random_effects = "redraw")[[1]]
+head(simulation[["env_data"]])
+```
+
+In a retrospective analysis, each peel automatically removes covariates from the peeled years so the model cannot see future environmental data. You can also run a likelihood profile over any DSEM path parameter:
+
+```{r diagnostics, eval = FALSE}
+retro <- run_fims_retrospective(
+  years_to_remove = 0:3,
+  data = data_4_model,
+  parameters = parameters,
+  n_cores = 1
+)
+profile <- run_fims_likelihood(
+  model = fit,
+  parameters = parameters,
+  data = data_4_model,
+  parameter_name = "log_devs_dsem_beta_beta_temperature",
+  n_cores = 1
+)
+```
+
+## Best practices for model specification and evaluation
+
+### Matching your model to your inferential goal
+
+Bigman et al. (2026) organize fisheries DSEM applications into three inferential goals:
+
+| Inferential Goal | Primary Focus | Role in FIMS |
+|---|---|---|
+| **1. System monitoring & trends** | Composite ecosystem indicators and common trends; model selection is not focal. | Usually done outside stock assessments. |
+| **2. Predictive modeling** | Incorporate direct and indirect pathways to maximize recruitment predictive skill while retaining biological mechanisms. | **Primary target** of `add_dsem()`. |
+| **3. Testing causal hypotheses** | Compare competing structural DAGs to disentangle driver mechanisms. | **Supported** by comparing alternative `sem` structures inside FIMS. |
+
+### Navigating practical pitfalls
+
+Drawing from practical guidance in Bigman et al. (2026) and Champagnat et al. (2026):
+
+1. **Retain non-significant biological pathways**: Removing paths solely because $p > 0.05$ can bias direct and indirect effect estimates across the rest of the network. If a link represents an established ecological mechanism, keep it in the DAG.
+2. **Investigate unexpected signs ("scientific validation")**: If an estimated coefficient has a counter-intuitive sign (e.g., warmer water increasing recruitment when a negative effect was expected), check for sparse observations, spatial mismatch, or unmodeled confounders. Compare fits with and without influential covariate series.
+3. **Simplify latent persistence for sparse series**: Estimating an AR(1) parameter ($\rho$) requires sufficient continuous observations. For covariates with few or irregular observations, AR(1) estimation can become unstable or negative—removing the self-lagged path (treating the latent covariate as i.i.d.) often stabilizes the fit.
+4. **Compare candidate DAGs carefully**:
+   - **Joint AIC**: Because DSEM fits the joint likelihood of all variables simultaneously, valid AIC comparisons require every candidate model to contain the exact same set of variables in `env_data`. Keep unlinked covariates as "inactive" variables (estimating their own latent dynamics/errors) rather than dropping them.
+   - **Recruitment variance reduction**: When recruitment prediction is your main goal, evaluate the reduction in unexplained variance for `recdevs` relative to an i.i.d. baseline.
+5. **Watch for boundary collapse**: If a complex DAG over-parameterizes recruitment or includes near-collinear pathways, `dsem_beta_V_recdevs` can collapse toward 0. If it hits its boundary, prune redundant links or use cross-validation.
+
+## Options and limits
+
+### Key `fims_dsem()` arguments
+
+| Option | Description |
+|---|---|
+| `family` | Observation family for each covariate: `"fixed"` (observed without error, default), `"normal"`, `"gamma"`, `"lognormal"`, `"bernoulli"`, or `"poisson"`. |
+| `recdev_name` | Name of the recruitment deviation variable in `sem` (defaults to `"recdevs"`). |
+| `constant_variance` | Controls whether the conditional, marginal, or diagonal variance of each variable is constant over time. |
+| `estimate_delta0` | Whether to estimate initial-year deviations from equilibrium. |
+| Empty `sem` | Specifies an i.i.d. process equivalent to default recruitment deviations. |
+| Fixed / shared paths | A path named `NA` with a 4th value is fixed at that value; paths sharing a name share a single parameter. |
+
+### Connecting with `{ecosystemom}`
+
+For simulation testing and ecosystem-informed stock assessments, the [`{ecosystemom}`](https://github.com/noaa-fims/ecosystemom) package bridges ecosystem operating models (such as Ecopath with Ecosim, EwE) with FIMS. Its `create_dsem_inputs()` function generates candidate SEM path structures and time-series data from trophic interaction matrices and environmental drivers.
+
+Because `fims_dsem()` supports the `recdev_name` argument and automatically handles `ts`, `matrix`, or `data.frame` objects, outputs from `{ecosystemom}` can directly configure a FIMS model:
+
+```r
+# Generate DSEM path equations and time series from an ecosystem operating model
+# e.g., using ecosystemom::create_dsem_inputs()
+sem_inputs <- ecosystemom::create_dsem_inputs(
+  data = ewe_data,
+  focal_functional_groups = "Menhaden (0yr)",
+  diet_composition_threshold = 0.05
+)
+
+# Extract equation lines and time series
+sem_equations <- sem_inputs[["sem_lines"]]
+# sem_equations contains paths such as:
+# amo -> menhaden_0yr, 1, amo_menhaden_0yr
+# phytoplankton -> menhaden_0yr, 0, phytoplankton_menhaden_0yr
+
+ts_data <- sem_inputs[["data_time_series_sem"]][[1]]
+
+# Map to FIMS recruitment deviations using recdev_name
+parameters <- default_parameters |>
+  add_dsem(fims_dsem(
+    sem = sem_equations,
+    env_data = ts_data,
+    family = "normal",
+    recdev_name = "menhaden_0yr"
+  ))
+```
+
+This workflow enables testing whether incorporating ecosystem-derived causal networks into recruitment dynamics improves assessment accuracy and forecast skill under simulated ecosystem scenarios.
+
+### Current limitations and assumptions
+
+- Moderated paths (`~`), DSEMs on parameters other than recruitment deviations, and one-step-ahead residuals for covariates are not currently supported.
+- Relationships on latent variables are assumed linear; non-linear or threshold responses (e.g., thermal performance curves) require transformation prior to fitting.
+- Covariate latent processes assume stationarity in mean and variance; non-stationary trends may need differencing or detrending.
+
+## References
+
+Bigman, J. S., Thorson, J. T., Large, S. I., Shotwell, S. K., Monnahan, C. C., Gonzalez, S., and Wise, S. 2026. Dynamic structural equation models for ecosystem-based fisheries management: case studies and a practical guide. bioRxiv: 2026.09.05.749621.
+
+Champagnat, J., Monnahan, C. C., Sullivan, J. Y., Thorson, J. T., Shotwell, S. K., Rogers, L., and Punt, A. E. 2026. Causal models as a scientific framework for next-generation ecosystem and climate-linked stock assessments. Fish and Fisheries 27(4): 942–959. https://doi.org/10.1111/faf.70092
+
+Thorson, J. T., Andrews, A. G., Essington, T. E., and Large, S. I. 2024. Dynamic structural equation models synthesize ecosystem dynamics constrained by ecological mechanisms. Methods in Ecology and Evolution 15(4): 744-755.

@@ -330,7 +330,7 @@ initialize_likelihoods <- function(data, fleet, fleet_data) {
     }
     uncertainty <- parse_data_distribution(data_type_rows[["uncertainty"]])
     likelihood_family <- unique(stats::na.omit(uncertainty[["family"]]))
-    families <- data_families()
+    families <- likelihood_families
     if (is.null(families[[likelihood_family]])) {
       cli::cli_abort(c(
         "x" = "There is no likelihood for family {.val {likelihood_family}}
