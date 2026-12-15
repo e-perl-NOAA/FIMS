@@ -212,9 +212,10 @@ parameter_rows <- function(input, obj, gradient, sdreport, values) {
     if (density[["distribution_type"]] != "process") {
       next
     }
-    for (log_sd_source in density[["hyperparameters"]][["log_sd"]]) {
-      log_sd_distribution[[log_sd_source[["name"]]]] <-
-        density_functions[[density[["family"]]]][["distribution"]]
+    if (utils::hasName(density[["hyperparameters"]], "log_sd")) {
+      for (log_sd_source in density[["hyperparameters"]][["log_sd"]]) {
+        log_sd_distribution[[log_sd_source[["name"]]]] <- density[["family"]]
+      }
     }
   }
   # Reference ages are data in the model. They are listed as constants, with
@@ -633,7 +634,7 @@ fill_data_columns <- function(estimates, input, report, values, model) {
       )
     }
     estimates[["distribution"]][target] <-
-      density_functions[[density[["family"]]]][["distribution"]]
+      likelihood_families[[density[["family"]]]][["distribution"]]
     estimates[["input_type"]][target] <- "data"
   }
   # Expected composition counts are the expected proportions scaled to the

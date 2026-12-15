@@ -1,29 +1,259 @@
-# Densities: log densities for data, priors and processes
+# Distributions: log densities for data, processes and priors
 #
-# Every density is 1 entry of density_functions at the bottom of this file.
-# Its log density takes (observed, expected, ...): the values it scores, their
-# expected values, then its own parameters (e.g., log_sd) by name.
-# R/densities.R finds where each comes from, and model_likelihood() negates
-# the sum.
+# These return log densities, and model_likelihood() negates their sum.
+
+fims_inverse_link_function <- function(link) {
+  switch(link,
+    "identity" = identity,
+    "log" = exp,
+    "logit" = function(x) 1 / (1 + exp(-x)),
+    "cloglog" = function(x) 1 - exp(-exp(x)),
+    cli::cli_abort(
+      c(
+        "Unsupported link {.val {link}}.",
+        "i" = "Supported links are {.val {c('identity', 'log', 'logit', 'cloglog')}}."
+      )
+    )
+  )
+}
+
+#' S7 Distribution Class for FIMS
+#'
+#' Encapsulates distribution family metadata, likelihood computation (log-density),
+#' random variable simulation, and link functions using functional OOP (S7).
+#'
+#' @export
+FIMSDistribution <- S7::new_class(
+  "FIMSDistribution",
+  properties = list(
+    name           = S7::class_character,
+    has_dispersion = S7::new_property(S7::class_logical, default = FALSE),
+    default_link   = S7::new_property(S7::class_character, default = "identity"),
+    link           = S7::new_property(S7::class_character, default = "identity"),
+    lpdf           = S7::class_function,
+    simulate       = S7::class_function,
+    inverse_link   = S7::new_property(
+      S7::class_function,
+      getter = function(self) fims_inverse_link_function(self@link)
+    )
+  )
+)
+
+#' Create a FIMS distribution definition
+#'
+#' @param name Character string identifying the distribution family.
+#' @param lpdf Function evaluating the AD-capable log probability density: `function(observed, expected, scale, ...)`.
+#' @param simulate Function drawing random variates: `function(n, expected, scale, ...)`.
+#' @param link Character string naming the default link function.
+#' @param inverse_link Function applying the inverse link to convert linear predictors to the natural expectation scale.
+#' @param has_dispersion Logical indicating whether the family requires a scale parameter.
+#' @return A `FIMSDistribution` object.
+#' @export
+fims_distribution <- function(
+  name,
+  lpdf,
+  simulate,
+  link = "identity",
+  inverse_link = NULL,
+  has_dispersion = FALSE
+) {
+  obj <- FIMSDistribution(
+    name = name,
+    has_dispersion = has_dispersion,
+    default_link = link,
+    link = link,
+    lpdf = lpdf,
+    simulate = simulate
+  )
+  structure(
+    obj,
+    class = c(paste0("dist_", name), "fims_distribution", class(obj))
+  )
+}
+
+#' @export
+`$.fims_distribution` <- function(x, name) {
+  if (name %in% c("name", "has_dispersion", "default_link", "link", "lpdf", "simulate", "inverse_link")) {
+    return(S7::prop(x, name))
+  }
+  NextMethod("$")
+}
+
+#' Distribution registry instances
+#' @export
+dist_fixed <- fims_distribution(
+  name = "fixed",
+  lpdf = function(observed, expected, scale = NULL, ...) {
+    rep(0, length(observed))
+  },
+  simulate = function(n, expected, scale = NULL, ...) {
+    rep_len(expected, n)
+  },
+  link = "identity",
+  has_dispersion = FALSE
+)
+
+#' @export
+dist_normal <- fims_distribution(
+  name = "normal",
+  lpdf = function(observed, expected, scale, ...) {
+    RTMB::dnorm(observed, expected, scale, log = TRUE)
+  },
+  simulate = function(n, expected, scale, ...) {
+    stats::rnorm(n, expected, scale)
+  },
+  link = "identity",
+  has_dispersion = TRUE
+)
+
+#' @export
+dist_gamma <- fims_distribution(
+  name = "gamma",
+  lpdf = function(observed, expected, scale, ...) {
+    RTMB::dgamma(observed, shape = scale^-2, scale = expected * scale^2, log = TRUE)
+  },
+  simulate = function(n, expected, scale, ...) {
+    stats::rgamma(n, shape = scale^-2, scale = expected * scale^2)
+  },
+  link = "log",
+  has_dispersion = TRUE
+)
+
+#' @export
+dist_lognormal <- fims_distribution(
+  name = "lognormal",
+  lpdf = function(observed, expected, scale, ...) {
+    RTMB::dnorm(log(observed), log(expected), scale, log = TRUE) - log(observed)
+  },
+  simulate = function(n, expected, scale, ...) {
+    stats::rlnorm(n, log(expected), scale)
+  },
+  link = "log",
+  has_dispersion = TRUE
+)
+
+#' @export
+dist_poisson <- fims_distribution(
+  name = "poisson",
+  lpdf = function(observed, expected, scale = NULL, ...) {
+    RTMB::dpois(observed, expected, log = TRUE)
+  },
+  simulate = function(n, expected, scale = NULL, ...) {
+    stats::rpois(n, expected)
+  },
+  link = "log",
+  has_dispersion = FALSE
+)
+
+#' @export
+dist_bernoulli <- fims_distribution(
+  name = "bernoulli",
+  lpdf = function(observed, expected, scale = NULL, ...) {
+    observed * log(expected) + (1 - observed) * log(1 - expected)
+  },
+  simulate = function(n, expected, scale = NULL, ...) {
+    stats::rbinom(n, size = 1, prob = expected)
+  },
+  link = "logit",
+  has_dispersion = FALSE
+)
+
+#' Registry lookup for FIMS distributions
+#' @param name Character string naming the distribution family, or a `family` object.
+#' @param link Optional character string overriding the distribution's link function.
+#' @return A `FIMSDistribution` object.
+dsem_supported_links <- c("identity", "log", "logit", "cloglog")
+
+#' @export
+get_fims_distribution <- function(name, link = NULL) {
+  if (inherits(name, "FIMSDistribution") || S7::S7_inherits(name, FIMSDistribution)) {
+    if (!is.null(link)) {
+      name@link <- link
+    }
+    return(name)
+  }
+  if (inherits(name, "family")) {
+    fam_name <- name[["family"]]
+    link_name <- if (is.null(link)) name[["link"]] else link
+    dist <- switch(tolower(fam_name),
+      gaussian = dist_normal,
+      gamma = dist_gamma,
+      poisson = dist_poisson,
+      binomial = dist_bernoulli,
+      lognormal = dist_lognormal,
+      fixed = dist_fixed,
+      cli::cli_abort(
+        c(
+          "Unsupported family object.",
+          "i" = "Supported families are {.val {c('fixed', 'gaussian', 'binomial', 'poisson', 'Gamma', 'lognormal')}}."
+        )
+      )
+    )
+    dist@link <- link_name
+    
+    if (!dist@link %in% dsem_supported_links) {
+      cli::cli_abort(
+        c(
+          "Unsupported link {.val {dist@link}} for family {.val {dist@name}}.",
+          "i" = "Supported links are {.val {dsem_supported_links}}."
+        )
+      )
+    }
+    
+    return(dist)
+  }
+  if (!is.character(name) || length(name) != 1L) {
+    cli::cli_abort("{.var name} must be a character string or family object.")
+  }
+  dist <- switch(tolower(name),
+    fixed = dist_fixed,
+    normal = ,
+    gaussian = dist_normal,
+    gamma = dist_gamma,
+    lognormal = dist_lognormal,
+    poisson = dist_poisson,
+    bernoulli = ,
+    binomial = dist_bernoulli,
+    cli::cli_abort(
+      c(
+        "Unsupported DSEM family {.val {name}}.",
+        "i" = "Use one of {.val {c('fixed', 'normal', 'gamma', 'lognormal', 'bernoulli', 'poisson')}}."
+      )
+    )
+  )
+  if (!is.null(link)) {
+    dist@link <- link
+  }
+  
+  if (!dist@link %in% dsem_supported_links) {
+    cli::cli_abort(
+      c(
+        "Unsupported link {.val {dist@link}} for family {.val {dist@name}}.",
+        "i" = "Supported links are {.val {dsem_supported_links}}."
+      )
+    )
+  }
+  
+  dist
+}
+
+# Data log densities take (observed, predicted, ...): the observations, the
+# model's prediction named in the data's uncertainty formula, then the
+# family's own parameters (e.g., log_sd) by name. They return 1 value per
+# observation, so each can be reported, and the total is sum() of the result.
+# Missing observations are NA and contribute 0. Which observations are missing
+# is data, so skipping them does not branch on an estimated value.
 #
-# A density with a `formula` can score data. It can also score a prior whose
-# rows give its own parameters, as dnorm and dlnorm do with log_sd. It
-# returns 1 value per observation, so each can be reported, and 0 for a
-# missing (NA) observation. Which observations are missing is data, so
-# skipping them does not branch on an estimated value. A prior or process
-# scores parameters, which are never NA (check_finite_values()), so it scores
-# every value. A process structure (AR1, random walk) has no `formula` and
-# returns 1 total, because its values are not independent.
-# The normal and lognormal also take `osa_observed`, the non-missing
-# observations (their logs for the lognormal) that model_likelihood() marks
-# for OSA residuals.
+# Process and prior log densities take (values, expected_mean, ...): the
+# parameter values, their mean, then the density's parameters (log_sd,
+# logit_rho) by name, and return 1 total.
 #
 # RTMB::dnorm() and the other RTMB:: densities are written out in full: they
 # work on both AD values and ordinary numbers, while stats::dnorm() fails on
 # AD values.
 #
-# To add a density, write its log density and draw functions here and add 1
-# entry to density_functions.
+# To add a family or structure, write its functions here and add 1 entry to
+# likelihood_families or process_structures at the bottom of this file.
 
 #' Stop unless there is 1 expected value per observation, and each family
 #' parameter has 1 value or 1 per observation
@@ -99,9 +329,8 @@ normal_lpdf <- function(observed, expected, log_sd,
 #'
 #' log(observed) ~ Normal(log_expected, sd), as the density of the observation
 #' itself: dlnorm(x) = dnorm(log(x)) - log(x). So it includes the -log(x)
-#' Jacobian term. For data the term does not depend on the parameters, so it
-#' changes the objective but not the estimates. For a prior, x is the
-#' parameter's value, so the term changes the estimates too.
+#' Jacobian term. The term does not depend on the parameters, so it changes
+#' the objective but not the estimates.
 #'
 #' @param observed Observed values on the natural scale.
 #' @param log_expected Expected values on the log scale.
@@ -231,20 +460,13 @@ multinomial_draw <- function(observed, prob) {
   draws
 }
 
-# Process log densities --------------------------------------------------------
+# Process and prior log densities --------------------------------------------
 #
-# An iid process is scored with normal_lpdf(), each value on its own. The
-# AR1 process and the random walk below take `values`, a
-# parameter that varies by year or by age, and `expected_mean`, its mean with
-# the same shape (or 1 value). They go from each value to the next in the
-# vector's order, which is year or age order (initialize_parameters()). The SD is the SD of
-# 1 step (the innovation SD). Correlation rho is estimated as logit_rho, with
-# rho = 2 / (1 + exp(-logit_rho)) - 1. So rho is between -1 and 1, and
-# logit_rho = log(3) gives rho = 0.5.
-#
-# `steps` is the number of steps from each value to the next, more than 1
-# across constant values (process_densities(), process_steps()). NULL means
-# 1 step each.
+# `values` is a parameter that varies by year (a vector, or a years-by-ages
+# matrix for iid), and `expected_mean` is its mean with the same shape (or
+# 0). The SD is the year-to-year (innovation) SD in every case. Correlation
+# rho is estimated as logit_rho, with rho = 2 / (1 + exp(-logit_rho)) - 1. So
+# rho is between -1 and 1, and logit_rho = log(3) gives rho = 0.5.
 
 #' Stop unless a process mean and sd have 1 value or 1 per process value
 #'
@@ -268,18 +490,32 @@ check_process_lengths <- function(n_values, ...) {
   invisible(n_values)
 }
 
-#' First-order autoregressive process around the mean (AR1)
+#' Independent normal deviations around the mean (iid)
 #'
-#' x_t - m_t = rho (x_(t-1) - m_(t-1)) + e_t, e_t ~ Normal(0, sd). The first
-#' value comes from the stationary distribution, x_1 ~ Normal(m_1,
-#' sd / sqrt(1 - rho^2)). With rho = 0 this is the iid normal process. Across
-#' k steps the correlation is rho^k and the conditional SD is
-#' sd * sqrt((1 - rho^(2k)) / (1 - rho^2)), so the density of values with
-#' gaps is the AR1 density of those values alone.
+#' x_t ~ Normal(m_t, sd), independently for every value (each year, or each
+#' age and year).
 #'
 #' @param values The process values.
 #' @param expected_mean Their mean, the same shape or 1 value.
-#' @param log_sd Log of the SD, 1 value.
+#' @param log_sd Log of the SD, the same shape or 1 value.
+#' @noRd
+iid_process_lpdf <- function(values, expected_mean, log_sd) {
+  check_process_lengths(
+    length(values),
+    expected_mean = expected_mean, log_sd = log_sd
+  )
+  expected_mean <- rep_len(as.vector(expected_mean), length(values))
+  standard_deviation <- rep_len(exp(log_sd), length(values))
+  sum(RTMB::dnorm(values, expected_mean, standard_deviation, log = TRUE))
+}
+
+#' First-order autoregressive process around the mean (AR1)
+#'
+#' x_t - m_t = rho (x_(t-1) - m_(t-1)) + e_t, e_t ~ Normal(0, sd). The first
+#' year comes from the stationary distribution, x_1 ~ Normal(m_1,
+#' sd / sqrt(1 - rho^2)). With rho = 0 this is the iid process.
+#'
+#' @inheritParams iid_process_lpdf
 #' @param logit_rho The correlation on the logit scale.
 #'   rho = inv_logit(-1, 1, logit_rho) is between -1 and 1.
 #' @param steps Steps from each value to the next, or NULL for 1 each.
@@ -334,13 +570,12 @@ ar1_process_lpdf <- function(values, expected_mean, log_sd, logit_rho,
 
 #' Random walk
 #'
-#' x_t = x_(t-1) + e_t, e_t ~ Normal(0, sd). Across k steps the SD is
-#' sd * sqrt(k). A random walk has no mean, so `expected_mean` is ignored. It
-#' is an argument only so every density is called the same way. The first
-#' value has no density term because it is a fixed effect (add_process()
-#' makes it one).
+#' x_t = x_(t-1) + e_t, e_t ~ Normal(0, sd). A random walk has no mean, so
+#' `expected_mean` is ignored. It is an argument only so every process
+#' density is called the same way. The first year has no density term
+#' because it is a fixed effect (add_process() makes it one).
 #'
-#' @inheritParams ar1_process_lpdf
+#' @inheritParams iid_process_lpdf
 #' @noRd
 random_walk_process_lpdf <- function(values, expected_mean, log_sd,
                                      steps = NULL) {
@@ -378,6 +613,14 @@ random_walk_process_lpdf <- function(values, expected_mean, log_sd,
 # Draws from the process densities, for simulation. Each takes the arguments
 # of its log density and returns new values the same shape as `values`.
 
+iid_process_draw <- function(values, expected_mean, log_sd) {
+  values[] <- stats::rnorm(
+    length(values), rep_len(as.vector(expected_mean), length(values)),
+    exp(log_sd)
+  )
+  values
+}
+
 ar1_process_draw <- function(values, expected_mean, log_sd, logit_rho,
                              steps = NULL) {
   n_values <- length(values)
@@ -413,43 +656,16 @@ random_walk_process_draw <- function(values, expected_mean, log_sd,
   values
 }
 
-# Densities --------------------------------------------------------------------
+# Families and structures -----------------------------------------------------
 #
-# Keyed by name. A data set names its density in its uncertainty formula, e.g.,
-# "~ dlnorm(meanlog = log_catch_expected, sdlog = 0.01)", and a prior in its
-# `distribution` column (prior_family()). An iid process is normal, and an
-# AR1 process or random walk is named by its `re_structure`. Each entry has:
-# - lpdf: the log density, called with (observed, expected), then its own
-#   parameters by name.
-# - draw: the matching draw for simulate_fims(), with the same arguments, or
-#   NULL for a density that cannot be simulated.
+# Data families, by the family in the data's uncertainty formula, e.g.,
+# "~ dlnorm(meanlog = log_catch_expected, sdlog = 0.01)". Each has:
+# - lpdf: the log density.
+# - draw: the matching draw for simulate_fims().
 # - distribution: its name in the get_estimates() table.
-# - formula: for a density that data and priors use, the argument names an
-#   uncertainty formula uses for it. NULL for a process structure.
-#   - expected: the formula's name for the expected values, e.g., "meanlog".
-#   - parameters: the formula's names for its own parameters, e.g., "sdlog".
-#   - values: turns the parsed uncertainty column (parse_data_distribution())
-#     into those parameters by the names lpdf uses, e.g., log_sd.
-# - steps: TRUE for a process structure whose values are serially
-#   correlated. process_densities() then passes the steps between the values
-#   it scores (process_steps()), which its lpdf and draw take as `steps`.
-#   Without it, a gap left by constant values would count as 1 step.
-# This order sets the column order of parse_data_distribution(). dnorm,
-# dlnorm and dmultinom come first, in the order of FIMS::fims_distributions,
-# so the columns match that table.
-density_functions <- list(
-  dnorm = list(
-    lpdf = normal_lpdf,
-    draw = normal_draw,
-    distribution = "normal",
-    formula = list(
-      expected = "mean",
-      parameters = "sd",
-      values = function(uncertainty) {
-        list(log_sd = log(unlist(uncertainty[["sd"]])))
-      }
-    )
-  ),
+# - parameters: its own parameters from the parsed uncertainty column
+#   (parse_data_distribution()), by the names lpdf uses.
+likelihood_families <- list(
   dlnorm = list(
     lpdf = lognormal_lpdf,
     draw = lognormal_draw,
@@ -460,7 +676,25 @@ density_functions <- list(
       values = function(uncertainty) {
         list(log_sd = log(unlist(uncertainty[["sdlog"]])))
       }
-    )
+    ),
+    parameters = function(uncertainty) {
+      list(log_sd = log(unlist(uncertainty[["sdlog"]])))
+    }
+  ),
+  dnorm = list(
+    lpdf = normal_lpdf,
+    draw = normal_draw,
+    distribution = "normal",
+    formula = list(
+      expected = "mean",
+      parameters = "sd",
+      values = function(uncertainty) {
+        list(log_sd = log(unlist(uncertainty[["sd"]])))
+      }
+    ),
+    parameters = function(uncertainty) {
+      list(log_sd = log(unlist(uncertainty[["sd"]])))
+    }
   ),
   dmultinom = list(
     lpdf = multinomial_lpmf,
@@ -470,31 +704,28 @@ density_functions <- list(
       expected = "prob",
       parameters = "size",
       values = function(uncertainty) list()
-    )
-  ),
-  # The innovations of an AR1 process and the steps of a random walk are
-  # normal, so their sd rows are labeled "normal" in get_estimates().
-  ar1 = list(
-    lpdf = ar1_process_lpdf,
-    draw = ar1_process_draw,
-    distribution = "normal",
-    formula = NULL,
-    steps = TRUE
-  ),
-  rw = list(
-    lpdf = random_walk_process_lpdf,
-    draw = random_walk_process_draw,
-    distribution = "normal",
-    formula = NULL,
-    steps = TRUE
+    ),
+    parameters = function(uncertainty) list()
   )
 )
 
-#' The densities with a `formula`, which data and priors can name
-#'
-#' Read from density_functions each time, so a density added to it (for
-#' example in a test) is found.
-#' @noRd
-data_families <- function() {
-  Filter(function(entry) !is.null(entry[["formula"]]), density_functions)
+# Log density and draw of a GMRF process such as a DSEM (add_dsem()). The
+# target's values are the first variable of `parameters[["x_tj"]]`.
+gmrf_process_lpdf <- function(values, expected_mean, spec, parameters,
+                              structures) {
+  evaluate_process_lpdf(spec, parameters, structures)
 }
+
+gmrf_process_draw <- function(values, expected_mean, spec, parameters,
+                              structures) {
+  values[] <- simulate_process(spec, parameters, structures)[["x_tj"]][, 1]
+  values
+}
+
+# Process and prior structures, by `re_structure` in the parameter tibble.
+process_structures <- list(
+  iid = list(lpdf = iid_process_lpdf, draw = iid_process_draw),
+  ar1 = list(lpdf = ar1_process_lpdf, draw = ar1_process_draw),
+  rw = list(lpdf = random_walk_process_lpdf, draw = random_walk_process_draw),
+  dsem = list(lpdf = gmrf_process_lpdf, draw = gmrf_process_draw)
+)

@@ -105,7 +105,7 @@ prior_densities <- function(parameter_table) {
 
 #' The density of a prior, from its `distribution` column
 #'
-#' The column names a density with a `formula` (data_families()), matched
+#' The column names a density with a `formula` (likelihood_families), matched
 #' without case, so "Dnorm" is dnorm. A prior with no distribution is
 #' normal.
 #'
@@ -117,7 +117,7 @@ prior_family <- function(rows, target) {
   if (length(distribution) == 0) {
     return("dnorm")
   }
-  families <- names(data_families())
+  families <- names(likelihood_families)
   if (length(distribution) > 1 || !distribution %in% families) {
     cli::cli_abort(c(
       "x" = "The prior on {.val {target}} has the distribution
@@ -193,19 +193,24 @@ process_densities <- function(parameter_table) {
     }
     # A density with a formula, such as dlnorm, scores data and priors, not
     # processes. An iid process is normal.
-    process_structures <- c("iid", names(Filter(
-      function(entry) is.null(entry[["formula"]]), density_functions
-    )))
+    available_process_structures <- names(process_structures)
     if (length(process_structure) > 1 ||
-      !process_structure %in% process_structures) {
+      !process_structure %in% available_process_structures) {
       cli::cli_abort(c(
         "x" = "The process on {.val {target}} has the {.var re_structure}
         {.val {process_structure}}, which is not a FIMS process structure.",
-        "i" = "Use 1 of {.val {process_structures}}.",
+        "i" = "Use 1 of {.val {available_process_structures}}.",
         "i" = "Check the {.var re_structure} column with
         {.code dplyr::filter(parameters, distribution_type == \"process\")}."
       ))
     }
+    if (process_structure == "dsem") {
+      densities[[length(densities) + 1]] <- dsem_density(
+        parameter_table, target, rows, attr(parameter_table, "fims_process")
+      )
+      next
+    }
+    
     # A process's own rows name their target in target_label. The 1
     # exception is the default recruitment process from
     # setup_default_parameters(), whose log_sd row has no target_label and
@@ -658,7 +663,7 @@ density_name_table <- function(parameter_names, model_type, fleets,
 #' @param name_table The output of density_name_table().
 #' @return The densities for `model_data$densities`. Each has its
 #'   `distribution_type`, `nll_label` and `family` (its name in
-#'   density_functions), and its `observed`, `expected` and `hyperparameters`
+#'   process_structures), and its `observed`, `expected` and `hyperparameters`
 #'   as lists of sources. A source has a `kind` ("parameter", "population",
 #'   "fleet", "data" or "constant"), a `name`, a `fleet` (of a fleet
 #'   prediction), a `value` (of a constant) and `positions` (the values a
@@ -667,7 +672,7 @@ density_name_table <- function(parameter_names, model_type, fleets,
 resolve_densities <- function(specs, name_table) {
   densities <- lapply(specs, function(spec) {
     check_density_arguments(spec)
-    list(
+    out <- list(
       distribution_type = spec[["distribution_type"]],
       nll_label = spec[["nll_label"]],
       family = spec[["family"]],
@@ -682,6 +687,11 @@ resolve_densities <- function(specs, name_table) {
         spec[["hyperparameters"]], names(spec[["hyperparameters"]])
       )
     )
+    if (!is.null(spec[["structure"]])) out[["structure"]] <- spec[["structure"]]
+    if (!is.null(spec[["target"]])) out[["target"]] <- spec[["target"]]
+    if (!is.null(spec[["structures"]])) out[["structures"]] <- spec[["structures"]]
+    if (!is.null(spec[["spec"]])) out[["spec"]] <- spec[["spec"]]
+    out
   })
   check_shared_expected_rows(densities)
   densities
@@ -782,12 +792,20 @@ check_density_arguments <- function(spec) {
     "The {spec[['distribution_type']]} density {.val {spec[['nll_label']]}}"
   )
   family_name <- spec[["family"]]
-  lpdf <- density_functions[[family_name]][["lpdf"]]
+  
+  if (family_name == "dsem") return(invisible(NULL))
+  
+  lpdf <- if (family_name %in% names(likelihood_families)) {
+    likelihood_families[[family_name]][["lpdf"]]
+  } else {
+    process_structures[[family_name]][["lpdf"]]
+  }
+  
   if (is.null(lpdf)) {
     cli::cli_abort(c(
       "x" = "{density_name} uses {.val {family_name}}, which is not a FIMS
       density.",
-      "i" = "The densities are {.val {names(density_functions)}}. A process
+      "i" = "The densities are {.val {c(names(likelihood_families), names(process_structures))}}. A process
       structure is named in {.var re_structure}, such as {.val ar1}.",
       "i" = density_hint(spec)
     ))
