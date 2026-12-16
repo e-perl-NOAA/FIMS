@@ -21,7 +21,12 @@ or "redraw" to draw new ones from their densities.}
 \value{
 A list with 1 element per data set. Each has \code{data} (a tibble for
 FIMSFrame()), \code{parameters} (the flat parameter list used) and \code{truth}
-(the model's predictions at those values).
+(the model's predictions at those values). A model with a DSEM
+(\code{\link[=add_dsem]{add_dsem()}}) with covariates also has \code{env_data}, the covariates drawn
+from their observation families given the DSEM's states, in the format
+of the \code{env_data} argument of \code{\link[=fims_dsem]{fims_dsem()}}. With \code{"redraw"}, the
+recruitment deviations and covariate states that are random effects are
+drawn jointly from the DSEM.
 }
 \description{
 Simulate data sets from a fitted model

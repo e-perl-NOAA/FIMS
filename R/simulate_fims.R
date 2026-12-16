@@ -148,7 +148,7 @@ redraw_random_effects <- function(parameters, input) {
       identical(density_entry[["family"]], "dsem")) {
       next
     }
-    if (density_entry[["mean"]][["kind"]] == "derived") {
+    if (!is.null(density_entry[["expected"]]) && density_entry[["expected"]][[1]][["kind"]] == "population") {
       cli::cli_abort(c(
         "x" = "Cannot redraw {.val {target}}.",
         "i" = "Its mean depends on the population it drives, so it cannot be
@@ -156,12 +156,18 @@ redraw_random_effects <- function(parameters, input) {
         "i" = "Use {.code simulate_fims(fit, random_effects = \"keep\")}."
       ))
     }
-    inputs <- density_inputs(density_entry, whole, population = NULL)
+    inputs <- density_inputs(density_entry, whole, NULL, input[["model_data"]])
+    family_name <- density_entry[["family"]]
+    draw_fun <- if (family_name %in% names(likelihood_families)) {
+      if (is.list(likelihood_families[[family_name]])) likelihood_families[[family_name]][["draw"]] else likelihood_families[[family_name]]@draw
+    } else {
+      process_structures[[family_name]][["draw"]]
+    }
     drawn <- do.call(
-      process_structures[[density_entry[["structure"]]]][["draw"]],
-      c(list(inputs[["x"]], inputs[["mean"]]), inputs[["hyperparameters"]])
+      draw_fun,
+      c(list(inputs[["observed"]], inputs[["expected"]]), inputs[["hyperparameters"]])
     )
-    positions <- density[["observed"]][[1]][["positions"]]
+    positions <- density_entry[["observed"]][[1]][["positions"]]
     if (!is.null(positions)) {
       drawn <- replace(whole[[target]], positions, drawn)
     }
@@ -184,8 +190,12 @@ draw_observations <- function(model, model_data) {
   draws <- list()
   for (component in model_data[["likelihoods"]]) {
     predicted <- model[["fleets"]][[component[["fleet"]]]][[component[["link"]]]]
+    draw_fun <- if (is.list(likelihood_families[[component[["family"]]]])) likelihood_families[[component[["family"]]]][["draw"]] else likelihood_families[[component[["family"]]]]@draw
+    if (is.null(draw_fun)) {
+      cli::cli_abort(c("x" = "The data set {.val {component[['name']]}} uses the {.val {component[['family']]}} density, which has no draw function."))
+    }
     draws[[component[["name"]]]] <- do.call(
-      likelihood_families[[component[["family"]]]][["draw"]],
+      draw_fun,
       c(
         list(component[["observed"]], predicted),
         component[["parameters"]]

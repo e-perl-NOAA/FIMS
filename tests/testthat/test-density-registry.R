@@ -9,7 +9,7 @@
 
 # density_registry ----
 ## Setup ----
-# Every density is 1 entry of density_functions (R/distributions.R).
+# Every density is 1 entry of likelihood_families (R/distributions.R).
 # initialize_fims() finds, by name, where each value a density reads comes
 # from (resolve_densities() in R/densities.R). These tests add densities only
 # with local_mocked_bindings(), so they show that 1 function and 1 entry are
@@ -89,8 +89,8 @@ fitted_values <- function(fit) {
 ## IO correctness ----
 test_that("a density added only in a test scores a data set and a prior", {
   local_mocked_bindings(
-    density_functions = c(
-      FIMS:::density_functions,
+    likelihood_families = c(
+      FIMS:::likelihood_families,
       list(dstudent_t = student_t)
     )
   )
@@ -246,8 +246,8 @@ test_that("a multivariate normal prior on 2 parameters from different modules fi
   )
   original_initialize_densities <- FIMS:::initialize_densities
   local_mocked_bindings(
-    density_functions = c(
-      FIMS:::density_functions,
+    likelihood_families = c(
+      FIMS:::likelihood_families,
       list(dmvnorm = multivariate_normal)
     ),
     initialize_densities = function(parameter_table) {
@@ -570,12 +570,12 @@ test_that("2 data sets on 1 set of expected values, or a shared name, stop", {
 test_that("a data density that does not return 1 value per observation stops", {
   # A lognormal that returns the total of the data set, not each value. It
   # takes the observations marked for OSA residuals, as lognormal_lpdf() does.
-  summed_lognormal <- FIMS:::density_functions
+  summed_lognormal <- FIMS:::likelihood_families
   summed_lognormal[["dlnorm"]][["lpdf"]] <- function(observed, log_expected,
-                                                     log_sd, osa_observed) {
+                                                     log_sd, osa_observed = observed[!is.na(observed)]) {
     sum(FIMS:::lognormal_lpdf(observed, log_expected, log_sd, osa_observed))
   }
-  local_mocked_bindings(density_functions = summed_lognormal)
+  local_mocked_bindings(likelihood_families = summed_lognormal)
   input <- initialize_fims(default_parameters, data = data_4_model)
   #' @description Test that fit_fims() stops when a data density returns 1 total, which could not be matched to the observations.
   expect_error(

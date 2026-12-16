@@ -257,7 +257,7 @@ check_density_sizes <- function(density, observed, expected,
   }
   # A density with a formula scores each value on its own, so each of its
   # parameters is 1 value or 1 per value.
-  is_by_value <- density[["family"]] %in% names(likelihood_families)
+  is_by_value <- density[["family"]] %in% names(likelihood_families) && !is.null(likelihood_families[[density[["family"]]]][["formula"]])
   sizes <- c(
     list(expected = length(expected)),
     if (is_by_value) lapply(hyperparameters, length)
@@ -301,9 +301,14 @@ evaluate_density <- function(density, inputs) {
     process_structures[[family_name]][["lpdf"]]
   }
   
+  arguments <- c(list(inputs[["observed"]], expected), inputs[["hyperparameters"]])
+  if (!is.null(inputs[["osa_observed"]])) {
+    arguments[["osa_observed"]] <- inputs[["osa_observed"]]
+  }
+  
   do.call(
     lpdf,
-    c(list(inputs[["observed"]], expected), inputs[["hyperparameters"]])
+    arguments
   )
 }
 

@@ -272,7 +272,7 @@ process_densities <- function(parameter_table) {
       positions <- sort(position[is_estimated])
     }
     # Steps are a constant of the density, read like any number in a spec.
-    if (isTRUE(density_functions[[family]][["steps"]])) {
+    if (is.function(process_structures[[family]]$lpdf) && "steps" %in% names(formals(process_structures[[family]]$lpdf))) {
       density_parameters[["steps"]] <- process_steps(
         target_rows, is_estimated, target
       )

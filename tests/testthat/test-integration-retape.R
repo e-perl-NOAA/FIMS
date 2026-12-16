@@ -302,7 +302,7 @@ test_that("each add_process() structure's tape is valid away from the start", {
     object = structures,
     expected = c(
       "iid",
-      setdiff(names(FIMS:::density_functions), names(FIMS:::data_families()))
+      setdiff(names(FIMS:::process_structures), "dsem")
     )
   )
   #' @description Test that the process cases that run use every random term grouping.
@@ -655,7 +655,7 @@ test_that("each likelihood family's tape is valid away from the start", {
   #' @description Test that the likelihood family cases that run use every likelihood family.
   expect_contains(
     object = families,
-    expected = names(FIMS:::data_families())
+    expected = names(FIMS:::likelihood_families)
   )
 })
 

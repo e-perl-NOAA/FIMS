@@ -26,7 +26,7 @@ lookup_tables <- list(
   recruitment_forms = FIMS:::recruitment_forms,
   recruitment_process_functions = FIMS:::recruitment_process_functions,
   growth_modules = FIMS:::growth_modules,
-  density_functions = FIMS:::density_functions,
+  density_functions = c(FIMS:::likelihood_families, FIMS:::process_structures),
   recruitment_process_means = FIMS:::recruitment_process_means,
   model_functions = FIMS:::model_functions
 )
@@ -341,7 +341,7 @@ test_that("every density has a tape that matches plain R", {
   # for dnorm and log expected values for dlnorm. A process structure (AR1,
   # random walk) gets 5 years of process values and their mean, with sd =
   # 0.5 and rho = 0.5.
-  data_families <- names(FIMS:::data_families())
+  data_families <- names(FIMS:::likelihood_families)
   test_inputs <- list(
     data = list(
       observed = matrix(c(30, 50, 20, 40, 10, 50), nrow = 2, byrow = TRUE),
@@ -362,11 +362,13 @@ test_that("every density has a tape that matches plain R", {
   # then uses rho^2 and the conditional sd across 2 steps, and a random walk
   # uses sd * sqrt(2). Steps are constants, so they are not taped.
   step_cases <- list("steps of 1" = NULL, "a step of 2" = c(1, 2, 1, 1))
-  for (density_name in names(FIMS:::density_functions)) {
-    lpdf <- FIMS:::density_functions[[density_name]][["lpdf"]]
-    input_type <- if (density_name %in% data_families) "data" else "process"
+  for (density_name in names(lookup_tables[["density_functions"]])) {
+    if (density_name == "dsem") next
+    density_entry <- lookup_tables[["density_functions"]][[density_name]]
+    lpdf <- if (is.list(density_entry)) density_entry[["lpdf"]] else density_entry@lpdf
+    input_type <- if (density_name %in% names(FIMS:::likelihood_families)) "data" else "process"
     inputs <- test_inputs[[input_type]]
-    has_steps <- isTRUE(FIMS:::density_functions[[density_name]][["steps"]])
+    has_steps <- is.function(lpdf) && "steps" %in% names(formals(lpdf))
     # model_likelihood() passes the values and expected values by position,
     # then the density's own parameters by name. process_densities() passes
     # only log_sd and logit_rho to a process, and steps to an entry with
@@ -433,7 +435,7 @@ test_that("every lookup table names each type once, and each likelihood family h
   # random walk are labeled "normal", like dnorm, because their steps are
   # normal, so only the densities with a formula are compared.
   distribution_names <- vapply(
-    FIMS:::data_families(), `[[`, character(1), "distribution"
+    FIMS:::likelihood_families, `[[`, character(1), "distribution"
   )
   #' @description Test that each likelihood family has its own distribution name for the output tables.
   expect_equal(

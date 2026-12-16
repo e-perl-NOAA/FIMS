@@ -214,7 +214,10 @@ parameter_rows <- function(input, obj, gradient, sdreport, values) {
     }
     if (utils::hasName(density[["hyperparameters"]], "log_sd")) {
       for (log_sd_source in density[["hyperparameters"]][["log_sd"]]) {
-        log_sd_distribution[[log_sd_source[["name"]]]] <- density[["family"]]
+        dist <- if (density[["family"]] %in% names(likelihood_families)) {
+          if (is.list(likelihood_families[[density[["family"]]]])) likelihood_families[[density[["family"]]]][["distribution"]] else likelihood_families[[density[["family"]]]]@distribution
+        } else "normal"
+        log_sd_distribution[[log_sd_source[["name"]]]] <- dist
       }
     }
   }

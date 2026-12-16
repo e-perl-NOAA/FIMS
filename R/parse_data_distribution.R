@@ -89,10 +89,10 @@ parse_data_distribution <- function(expr) {
   ancillary_parameter_names <- unique(unlist(
     lapply(formulas, `[[`, "parameters")
   ))
-  all_parameter_names <- unique(c(
+  all_parameter_names <- sort(unique(c(
     unlist(lapply(formulas, `[[`, "expected")),
     ancillary_parameter_names
-  ))
+  )))
   output <- c(
     list(family = rep(NA_character_, length(expr))),
     list(link = rep(NA_character_, length(expr))),
